@@ -1,0 +1,295 @@
+// Lead-mode delegation guard decision table (docs/GUARD-SPEC.md §2/§3/§4/§5).
+// Implementation: lib/lead/guard.mjs (task-4, lead). Signatures follow
+// docs/LEAD-CONTRACT.md §5 (positional args, plugin convention of
+// reachabilityGuard). Direct-write streak COUNTING lives in the ledger fold
+// (LEAD-CONTRACT §1.2), not in the guard: the guard reads ledgerOf() state and
+// only mutates escape-hatch bookkeeping (overrides/turn). Style follows
+// test/reachability.test.mjs (node:test + assert/strict, plain fakes).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { concurrencyGuard, delegationGuard, leadFalseCompletionGuard, nextActionFor } from '../lib/lead/guard.mjs';
+
+const STRICT = { leadMode: 'strict', maxDirectWrites: 5, maxDirectFiles: 3, maxOverridesPerTurn: 3 };
+const ADVISE = { ...STRICT, leadMode: 'advise' };
+const OFF = { ...STRICT, leadMode: 'off' };
+
+function fakeAgent(id = 'lead-1') {
+  return { id, inbox: { nextStep: [], nextTurn: [] } };
+}
+
+function ledgerState(over = {}) {
+  return {
+    directWork: { count: 0, lastTool: undefined, overrides: 0, turn: 1, files: [] },
+    lastTaskGetAt: undefined,
+    board: [],
+    roster: [],
+    jobs: [],
+    alerts: [],
+    ...over,
+  };
+}
+
+const ledgerOfWith = state => () => state;
+const teamsOfWith = (tasks, selfName) => () => ({
+  listTasks: () => tasks.map(t => ({ ...t })),
+  selfName,
+});
+
+// Real tools/pre-execute ToolExecution shape is flat: exec.name / exec.arguments
+// (already parsed) / exec.agent / exec.turn (mirrors lib/rules.mjs usage).
+function execFor(name, args = {}, over = {}) {
+  return { agent: fakeAgent(), turn: over.turn ?? 1, name, arguments: args, ...over };
+}
+
+const WRITE = { file_path: 'src/a.ts', content: 'x' };
+const COORD = { target: 'mate-a', message: 'hi' };
+
+// ---- §2 判定表 ----------------------------------------------------------------
+
+test('coordination tools are never denied (streak reset is folded by the ledger)', () => {
+  const state = ledgerState({ directWork: { count: 9, lastTool: 'write', overrides: 0, turn: 1, files: [] } });
+  const guard = delegationGuard(STRICT, ledgerOfWith(state));
+  assert.equal(guard(execFor('send_message', COORD)), undefined);
+});
+
+test('production below threshold allowed; guard does not mutate the count (fold owns it)', () => {
+  const state = ledgerState({ directWork: { count: 2, lastTool: 'write', overrides: 0, turn: 1, files: [] } });
+  const guard = delegationGuard(STRICT, ledgerOfWith(state));
+  assert.equal(guard(execFor('write', WRITE)), undefined);
+  assert.equal(state.directWork.count, 2, 'guard must not double-count alongside the ledger fold');
+});
+
+test('strict denies production at/over threshold with guidance', () => {
+  const state = ledgerState({ directWork: { count: 5, lastTool: 'write', overrides: 0, turn: 1, files: [] } });
+  const guard = delegationGuard(STRICT, ledgerOfWith(state));
+  const denial = guard(execFor('write', WRITE));
+  assert.equal(typeof denial, 'string');
+  assert.match(denial, /Lead/);
+  assert.match(denial, /spawn_teammate|subagent|team_task/);
+});
+
+test('strict retry of a denied call passes once and records override', () => {
+  const state = ledgerState({ directWork: { count: 5, lastTool: 'write', overrides: 0, turn: 2, files: [] } });
+  const guard = delegationGuard(STRICT, ledgerOfWith(state));
+  const call = execFor('ops_replace', { pattern: 'a', replacement: 'b' }, { turn: 2 });
+  assert.equal(typeof guard(call), 'string', 'first attempt denied');
+  assert.equal(guard(call), undefined, 'retry allowed');
+  assert.equal(state.directWork.overrides, 1);
+  assert.equal(state.directWork.count, 0, 'override resets streak (guard-owned field)');
+  state.directWork.count = 5; // simulate the ledger fold re-counting new production
+  assert.equal(typeof guard(execFor('ops_replace', { pattern: 'c', replacement: 'd' }, { turn: 2 })), 'string',
+    'fresh streak must build again once fold re-counts');
+});
+
+test('advise mode never denies', () => {
+  const state = ledgerState({ directWork: { count: 40, lastTool: 'write', overrides: 0, turn: 1, files: [] } });
+  const guard = delegationGuard(ADVISE, ledgerOfWith(state));
+  assert.equal(guard(execFor('write', WRITE)), undefined);
+});
+
+test('off mode is inert', () => {
+  const state = ledgerState({ directWork: { count: 99, lastTool: 'write', overrides: 9, turn: 1, files: [] } });
+  const guard = delegationGuard(OFF, ledgerOfWith(state));
+  assert.equal(guard(execFor('write', WRITE)), undefined);
+  assert.equal(state.directWork.overrides, 9, 'off mode touches nothing');
+});
+
+test('verification commands never deny at threshold', () => {
+  const state = ledgerState({ directWork: { count: 9, lastTool: 'write', overrides: 0, turn: 1, files: [] } });
+  const guard = delegationGuard(STRICT, ledgerOfWith(state));
+  assert.equal(guard(execFor('ops_bash', { command: 'npm test' })), undefined);
+  assert.equal(guard(execFor('ops_bash', { command: 'git status' })), undefined);
+});
+
+test('over-budget escape hatches stay allowed but state stays visible for escalation', () => {
+  const state = ledgerState({ directWork: { count: 5, lastTool: 'write', overrides: 3, turn: 4, files: [] } });
+  const guard = delegationGuard(STRICT, ledgerOfWith(state));
+  assert.equal(typeof guard(execFor('write', WRITE, { turn: 4 })), 'string');
+  assert.equal(guard(execFor('write', WRITE, { turn: 4 })), undefined, 'retry still passes (escape hatch)');
+  assert.equal(state.directWork.overrides, 4, 'over budget recorded; escalation ⚠ line is watchdog/alerts duty');
+});
+
+// ---- §3 write_scopes 冲突 ------------------------------------------------------
+
+test('strict refuses paths inside another owner in-progress task', () => {
+  const tasks = [{ id: 'task-2', status: 'in_progress', ownerName: 'core-builder', subject: '台账', writeScopes: ['lib/lead/'] }];
+  const state = ledgerState();
+  const guard = delegationGuard(STRICT, ledgerOfWith(state), teamsOfWith(tasks, 'lead-1'), () => 'zh', a => a.id);
+  const denial = guard(execFor('write', { file_path: 'lib/lead/ledger.mjs', content: 'x' }));
+  assert.equal(typeof denial, 'string');
+  assert.match(denial, /core-builder/);
+  assert.match(denial, /task-2/);
+});
+
+test('own in-progress scope allowed', () => {
+  const tasks = [{ id: 'task-4', status: 'in_progress', ownerName: 'lead-1', subject: '守卫', writeScopes: ['lib/lead/guard.mjs'] }];
+  const state = ledgerState();
+  const guard = delegationGuard(STRICT, ledgerOfWith(state), teamsOfWith(tasks, 'lead-1'), () => 'zh', a => a.id);
+  assert.equal(guard(execFor('write', { file_path: 'lib/lead/guard.mjs', content: 'x' })), undefined);
+});
+
+test('scope matching normalizes separators and case', () => {
+  const tasks = [{ id: 'task-2', status: 'in_progress', ownerName: 'mate', subject: 's', writeScopes: ['LIB\\LEAD\\'] }];
+  const state = ledgerState();
+  const guard = delegationGuard(STRICT, ledgerOfWith(state), teamsOfWith(tasks, 'lead-1'), () => 'zh', a => a.id);
+  assert.equal(typeof guard(execFor('write', { file_path: 'lib/lead/x.mjs', content: 'x' })), 'string');
+});
+
+test('unknown self name cannot claim own scope; foreign owner still denies', () => {
+  const tasks = [{ id: 'task-2', status: 'in_progress', ownerName: 'other', subject: 's', writeScopes: ['lib/lead/'] }];
+  const state = ledgerState();
+  const guard = delegationGuard(STRICT, ledgerOfWith(state), teamsOfWith(tasks, undefined), () => 'zh', () => undefined);
+  assert.equal(typeof guard(execFor('write', { file_path: 'lib/lead/x.mjs', content: 'x' })), 'string');
+});
+
+// ---- §4 防假完成 ---------------------------------------------------------------
+
+test('update_goal complete denied while board unfinished', () => {
+  const state = ledgerState({ board: [{ id: 't1', status: 'pending' }, { id: 't2', status: 'in_progress' }], lastTaskGetAt: 1 });
+  const guard = leadFalseCompletionGuard(STRICT, ledgerOfWith(state));
+  const denial = guard(execFor('update_goal', { action: 'complete' }));
+  assert.equal(typeof denial, 'string');
+  assert.match(denial, /pending|in_progress/);
+});
+
+test('update_goal complete denied without acceptance evidence', () => {
+  const state = ledgerState({ board: [{ id: 't1', status: 'completed' }], lastTaskGetAt: undefined });
+  const guard = leadFalseCompletionGuard(STRICT, ledgerOfWith(state));
+  assert.equal(typeof guard(execFor('update_goal', { action: 'complete' })), 'string');
+});
+
+test('update_goal complete allowed when board complete and verified', () => {
+  const state = ledgerState({ board: [{ id: 't1', status: 'completed' }], lastTaskGetAt: Date.now() });
+  const guard = leadFalseCompletionGuard(STRICT, ledgerOfWith(state));
+  assert.equal(guard(execFor('update_goal', { action: 'complete' })), undefined);
+});
+
+test('update_goal other actions and unrelated tools pass through', () => {
+  const state = ledgerState({ board: [{ id: 't1', status: 'pending' }] });
+  const guard = leadFalseCompletionGuard(STRICT, ledgerOfWith(state));
+  assert.equal(guard(execFor('update_goal', { action: 'edit' })), undefined);
+  assert.equal(guard(execFor('write', WRITE)), undefined);
+});
+
+test('false completion guard stays active with leadMode off', () => {
+  const state = ledgerState({ board: [{ id: 't1', status: 'pending' }], lastTaskGetAt: 1 });
+  const guard = leadFalseCompletionGuard(OFF, ledgerOfWith(state));
+  assert.equal(typeof guard(execFor('update_goal', { action: 'complete' })), 'string');
+});
+
+test('falseCompletionGuard false unmounts it', () => {
+  const state = ledgerState({ board: [{ id: 't1', status: 'pending' }], lastTaskGetAt: 1 });
+  const guard = leadFalseCompletionGuard({ ...STRICT, falseCompletionGuard: false }, ledgerOfWith(state));
+  assert.equal(guard(execFor('update_goal', { action: 'complete' })), undefined);
+});
+
+// ---- §5 next-action 附言优先级 ---------------------------------------------------
+
+test('nextActionFor priority: ready > pending > idle roster > gap check', () => {
+  const board = [
+    { id: 't9', status: 'pending', blockedBy: [] },
+    { id: 't8', status: 'in_progress', ownerName: 'mate' },
+  ];
+  assert.match(nextActionFor({ board, members: [] }), /t9/);
+  const blocked = [{ id: 't7', status: 'pending', blockedBy: ['t8'] }];
+  assert.match(nextActionFor({ board: blocked, members: [{ name: 'mate-b', status: 'idle' }] }), /mate-b|拆解|指派/);
+  assert.match(nextActionFor({ board: [], members: [] }), /差距|交付|验收/);
+});
+
+// ---- §8 并发上限 concurrencyGuard ------------------------------------------------
+
+const CAP2 = { leadMode: 'strict', maxConcurrentTeammates: 2 };
+const CAP2_ADVISE = { ...CAP2, leadMode: 'advise' };
+const CAP_OFF = { leadMode: 'off', maxConcurrentTeammates: 2 };
+const CAP_UNSET = { leadMode: 'strict' }; // no key → defaults to 2
+
+const busyMembers = (...statuses) => () => statuses.map((status, i) => ({ name: `mate-${i}`, status }));
+const SPAWN = { name: 'mate-new', description: 'do work', prompt: 'go' };
+
+test('concurrency: max 0 (or off leadMode) is inert', () => {
+  const zero = concurrencyGuard({ leadMode: 'strict', maxConcurrentTeammates: 0 }, busyMembers('running', 'running', 'running'));
+  assert.equal(zero(execFor('spawn_teammate', SPAWN)), undefined);
+  const off = concurrencyGuard(CAP_OFF, busyMembers('running', 'running'));
+  assert.equal(off(execFor('spawn_teammate', SPAWN)), undefined);
+});
+
+test('concurrency: below cap allows; only working teammates count against the cap', () => {
+  const below = concurrencyGuard(CAP2, busyMembers('running', 'inactive', 'failed'));
+  assert.equal(below(execFor('spawn_teammate', SPAWN)), undefined, 'only 1 working → allow');
+  // AgentStatus is 'idle' | 'running' on the live host: an idle teammate is a
+  // free slot. 'provisioning' is a TeamMemberPhase and still occupies one, so a
+  // burst of spawns cannot slip through while the new teammates are starting up.
+  const atCap = concurrencyGuard(CAP2, busyMembers('running', 'idle', 'failed', 'running'));
+  assert.match(atCap(execFor('spawn_teammate', SPAWN)) ?? '', /Deep PTC Lead/, 'two running → at cap');
+  const provisioning = concurrencyGuard(CAP2, busyMembers('running', 'provisioning'));
+  assert.match(provisioning(execFor('spawn_teammate', SPAWN)) ?? '', /Deep PTC Lead/,
+    'a provisioning teammate already holds a slot');
+  const oneProvisioning = concurrencyGuard(CAP2, busyMembers('provisioning', 'idle'));
+  assert.equal(oneProvisioning(execFor('spawn_teammate', SPAWN)), undefined, 'one of two slots used → allow');
+});
+
+test('concurrency: current hosts spawn teammates with subagent, not spawn_teammate', () => {
+  // The cap used to gate only spawn_teammate, a tool the host removed when Team
+  // moved onto ordinary subagents - so the user's "at most two" never fired.
+  const guard = concurrencyGuard(CAP2, busyMembers('running', 'running'));
+  assert.match(guard(execFor('subagent', { description: 'x', prompt: 'go' })) ?? '', /Deep PTC Lead/);
+  const forked = concurrencyGuard(CAP2, busyMembers('running', 'running'));
+  assert.match(forked(execFor('subagent_fork', { description: 'x', prompt: 'go' })) ?? '', /Deep PTC Lead/);
+});
+
+test('concurrency: strict denies at cap, names busy members; identical retry passes once', () => {
+  const guard = concurrencyGuard(CAP2, busyMembers('running', 'running', 'idle'));
+  const exec = execFor('spawn_teammate', SPAWN);
+  const denial = guard(exec);
+  assert.match(denial ?? '', /Deep PTC Lead/);
+  assert.match(denial ?? '', /2\/2/);
+  assert.match(denial ?? '', /mate-0/);
+  assert.match(denial ?? '', /mate-1/);
+  assert.ok(!denial.includes('mate-2'), 'inactive member must not be listed as busy');
+  assert.equal(guard(exec), undefined, 'exact retry is the escape hatch: allowed once');
+  assert.match(guard(exec) ?? '', /Deep PTC Lead/, 'third identical attempt denied again');
+});
+
+test('concurrency: advise never denies but files the ⚠ alert', () => {
+  const alerts = [];
+  const guard = concurrencyGuard(CAP2_ADVISE, busyMembers('running', 'running'), () => 'zh',
+    (agent, line) => alerts.push([agent.id, line]));
+  assert.equal(guard(execFor('spawn_teammate', SPAWN)), undefined);
+  assert.equal(alerts.length, 1);
+  assert.match(alerts[0][1], /⚠ 并发：干活中队友 2\/2/);
+});
+
+test('concurrency: non-spawn tools and unknown roster are untouched', () => {
+  const guard = concurrencyGuard(CAP2, busyMembers('running', 'running'));
+  assert.equal(guard(execFor('write', WRITE)), undefined);
+  assert.equal(guard(execFor('send_message', COORD)), undefined);
+  const blind = concurrencyGuard(CAP2, () => undefined);
+  assert.equal(blind(execFor('spawn_teammate', SPAWN)), undefined, 'no live roster → never block blind');
+  const throwing = concurrencyGuard(CAP2, () => { throw new Error('service down'); });
+  assert.equal(throwing(execFor('spawn_teammate', SPAWN)), undefined, 'fault isolation: allow');
+});
+
+test('concurrency: cap unset defaults to 2; different spawns get independent escapes', () => {
+  const guard = concurrencyGuard(CAP_UNSET, busyMembers('running', 'running'));
+  const a = execFor('spawn_teammate', SPAWN);
+  assert.match(guard(a) ?? '', /Deep PTC Lead/);
+  assert.equal(guard(a), undefined, 'escape for spawn A');
+  const b = execFor('spawn_teammate', { ...SPAWN, name: 'mate-other' });
+  assert.match(guard(b) ?? '', /Deep PTC Lead/, 'spawn B still denied (independent key)');
+});
+
+// PTC mode: run_code is the transport every real tool call travels through, and
+// the host reserves it as presentation transport (`tools.restrict()` refuses to
+// name it). Denying it does not deny one write - it removes the session's whole
+// tool surface, which is what a real session hit (`Error: Deep PTC Lead：你已连续
+// 480 次…` returned for every run_code once the streak passed the threshold).
+test('the ptc transport is never the thing that gets denied', () => {
+  const agent = fakeAgent();
+  const seen = { state: ledgerState({ directWork: { count: 40, lastTool: 'write', overrides: 0, turn: 1, files: [] } }) };
+  const guard = delegationGuard(STRICT, () => seen.state, () => undefined, () => 'zh');
+  const exec = (name, args = {}) => ({ agent, name, arguments: args, turn: 1 });
+  // Far past the threshold, the transport still passes...
+  assert.equal(guard(exec('run_code', { code: 'await tools.write({})' })), undefined);
+  // ...while an actual production sub-call is still denied.
+  assert.match(guard(exec('write', { file_path: 'a.mjs' })), /Deep PTC Lead/);
+});

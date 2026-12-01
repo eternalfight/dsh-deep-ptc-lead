@@ -60,8 +60,8 @@ test('the root reset works in any Deep PTC conversation by persisting a new epoc
 test('the root projection keeps the tool state out of session summaries and is released on dispose', async () => {
   const host = rootHost();
   await installRoot(host.ctx, host.append);
-  assert.ok(globalThis[Symbol.for('dsh-deep-ptc-mode/tool-state')], 'the preset layer can find the root state');
+  assert.ok(globalThis[Symbol.for('dsh-deep-ptc-lead/tool-state')], 'the preset layer can find the root state');
   for (const dispose of host.effects) dispose?.();
-  assert.equal(globalThis[Symbol.for('dsh-deep-ptc-mode/tool-state')], undefined);
+  assert.equal(globalThis[Symbol.for('dsh-deep-ptc-lead/tool-state')], undefined);
   assert.equal(STATE_KEY, 'deepPtcTools');
 });

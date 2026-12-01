@@ -1,12 +1,19 @@
 # Deep PTC mode
 
-[中文](README.zh.md) · MIT · **2.6.5**
+[中文](README.zh.md) · MIT · **1.11.0**
 
 [Changelog](CHANGELOG.md) · [Test report](TEST_REPORT.md) · [Plugin workflows and verification](COMPATIBILITY.md)
 
 Deep PTC is a DeepSeek Harness agent mode with progress reports, clarifying questions, task-size planning, and interruptible background work. It builds on the installed official PTC preset with selectable shells, on-demand tools and skills, and a two-layer preset identity adapter for third-party plugins. Cards face both you and the model: you see a clear card, the model reads precise context with ids, sources and states; the task brief files the goals, constraints and acceptance criteria in your messages and, once you confirm, can take the raw messages out of the model's context. Interactive cards are uncapped, project cards and the task brief hold far more records, and acceptance is verified as the work proceeds, with every task you add mid-way bringing its own checks. Every skill this plugin and DSH can load is listed in settings with its own model-visibility switch. Alert sounds are adjustable and can use your own clipped audio. When you want to step away, turn on **deep sleep** in the side panel: the model asks every open question in one batch, and after you confirm the settings it works on its own until the objective is complete without interrupting you again.
 
 The panel sits beside the conversation and shows the environment, Deep sleep mode, Deep creative mode with the virtual DSH, subagents, jobs, output files, SSH connections and tool state. The panel width can be dragged. The capsule expands or collapses it; it sits below the composer by default and can move into the toolbar or be hidden. Deep PTC also has its own settings page. Visual effects are lightweight and start off when an appearance plugin is installed.
+
+## Changes in 1.11.0
+
+- **Lead mode**: a lead session keeps its role through compaction. A `【LEAD LEDGER】` anchor is re-injected at every pre-step, the persona is rewritten into `## You are the Team Lead`, and production work done solo is counted and, in `strict`, refused.
+- **Solo counting follows real work**: the streak is folded from `tool/ptc-dispatch-start` events, so coordination calls reset it and the `run_code` transport no longer raises it by one per step.
+- **Guards around the anchor**: a concurrency cap on `spawn_teammate`, a scope guard on task-board writes, a refusal of `update_goal(complete)` while the board is still open, and a watchdog that reports stalled and failed jobs, with an idle wake that reaches a lead generating no steps.
+- **Settings**: a `lead:` block holds the mode, the write and file caps, the override budget, the concurrency cap, the stall and idle minutes and the two switches; the controls appear in the plugin's settings page and in the panel of a lead conversation.
 
 ## Changes in 2.6.5
 
@@ -174,6 +181,32 @@ Version 2 restores the original 1.9.9 persona and adds proactive cards and progr
 | 3 | **Sleeping or becoming unreachable** | Enforced in code: foreground waits move to the background after 30 s; a user message hands the waiting command to the background within about 2 s; foreground sleeps over 5 s are refused; job completion wakes the model. |
 | 4 | **No plan, or an invisible plan** | Plan by estimated size: act silently under 5 minutes; show the plan and start without approval for 5–20 minutes; show it and wait for approval over 20 minutes. Re-plan when the estimate moves up; the user can redirect at any step. |
 | 5 | **Not using the concise context and unlimited-token prompt** | Derive from the live official PTC composition, keep the tool catalog compact and load full schemas on demand, and state that this mode spends its token budget on reads, searches, commands and checks rather than rationing them. The prompt does not change billing or the real token limit. |
+
+## Lead mode: the lead that keeps delegating
+
+A lead agent knows at the start of a task that its job is to hand work out. What it loses is that knowledge: after a compaction the role is gone from the context, the model is left with the task in front of it, and it starts doing the work itself. Background commands it started are forgotten the same way — nothing in the next step's context says a job is stalled or that a teammate has gone quiet.
+
+Lead mode puts an identity layer over the `deep-ptc` preset. One durable projection, `deepPtcLeadState`, folds the objective, the teammate roster, the task board, background jobs and a solo counter into session state that survives compaction, and that state is re-injected as a `【LEAD LEDGER】` user block at every agent pre-step: the five duties (拆解→分发→盯梢→验收→整合), the roster with each teammate's silence duration, the task-board counts and the current streak. Because it is injected mid-turn as well, a compaction in the middle of a turn does not remove it, and the step where a compaction just happened also gets a one-shot system message. For a lead session only, the official preset's `## Delegate deliberately` section is rewritten into `## You are the Team Lead`: a delegate loop, "coordinate before you produce", a four-branch decision tree (gap → integrate / verify / derive new work / deliver), and the red line 「自己做更快」不是理由. Other conversations in the same plugin keep the original text.
+
+| Mechanism | What it does |
+| --- | --- |
+| Identity anchor | The `【LEAD LEDGER】` block at every pre-step, carrying the duties, the roster with silence durations, the board counts and the streak |
+| Persona rewrite | `## Delegate deliberately` becomes `## You are the Team Lead`, in lead sessions only |
+| Solo detection | Two levels. `advise` adds a warning line to the ledger; `strict` denies the call and tells the lead to delegate. Re-issuing the exact same call once is accepted as an override, and past the per-turn cap the ledger says the budget is exhausted |
+| Concurrency cap | `maxConcurrentTeammates` (default 2, 0 off): `spawn_teammate` is refused while that many teammates already run or provision. Teammates already working are untouched |
+| Task-board scope guard | A write whose paths fall inside another owner's `write_scopes` is refused |
+| False-completion guard | `update_goal(complete)` is refused while the board still holds pending or in-progress tasks, or when no `task_get` verification was recorded. A solo session with no roster and no board is exempt |
+| Watchdog | Jobs whose output has not grown for `stallMinutes`, and failed or killed jobs nobody handled, become warning lines in the ledger header and reach the next pre-step |
+
+The solo counter counts real production tool calls, not the PTC transport. In PTC mode every real call arrives as a `run_code` sub-dispatch (`tool/ptc-dispatch-start`) and the `run_code` call itself counts as neutral; coordination calls — `send_message`, `list_agents`, `spawn_teammate`, `todo_write`, the task board — reset the streak to zero. Counting the transport instead would raise the streak by one per step whatever the lead did, make coordination invisible, and let a denial block the lead's whole tool surface.
+
+An idle roll-call fires when the objective is still open and every wake source is empty. With `idleWake` (default on) it also files a one-shot host-schedule delivery to the lead's own session, so the nag lands even while the lead generates no steps; a turn caused by that delivery alone does not reset the idle clock.
+
+To turn it on, set `lead.leadMode` to `strict`. It defaults to `advise`, which only nags. The `lead:` block also holds `maxDirectWrites` (default 5), `maxDirectFiles` (default 3), `maxOverridesPerTurn` (default 3), `maxConcurrentTeammates` (default 2), `idleNudgeMinutes` (default 2), `stallMinutes` (default 5), `falseCompletionGuard` (default on) and `idleWake` (default on). The same controls appear on the plugin's settings page and on the plugin's panel for a lead conversation.
+
+The layer has limits worth stating. It acts only on a lead session of the `deep-ptc` preset; a conversation outside that preset gets nothing. In `advise` mode it is advisory — the ledger line is written and the call runs. And it cannot stop a model that ignores a denial reason and keeps retrying: the second identical attempt is treated as an explicit override, so a lead that insists eventually gets its way.
+
+The counting rule was checked against a real recorded session: replaying its 4,526 lines through the fold gave 393 dispatches, 178 of them production work and 34 coordination, for a final streak of 49 rather than the 486 the old transport-based rule reported. The unit tests pin the rules that replay exposed.
 
 ## Built for “everything is a plugin”
 
@@ -460,13 +493,13 @@ A prompt changes the model's working tendency, not the real token limit or billi
 Requires Node `>=24` and DSH `>=0.2.2-rc.1`. The installer rejects the current package on DSH `0.2.1-rc.5` based on its manifest. macOS/Zsh checks cover configuration, argv and tool mounting.
 
 ```js
-plugin_manager({ action: "install_bundle", target: "dsh-deep-ptc-mode@2.3.4" })
+plugin_manager({ action: "install_bundle", target: "dsh-deep-ptc-lead@1.11.0" })
 // Or from a local checkout or archive:
-plugin_manager({ action: "install_bundle", target: "C:\\path\\to\\dsh-deep-ptc-mode" })
-// Or target: "C:\\path\\to\\dsh-deep-ptc-mode-2.3.4.tgz"
+plugin_manager({ action: "install_bundle", target: "C:\\path\\to\\dsh-deep-ptc-lead" })
+// Or target: "C:\\path\\to\\dsh-deep-ptc-lead-1.11.0.tgz"
 ```
 
-Repository locator: `github:lishize20040802-rgb/dsh-deep-ptc-mode`. It installs content actually published there; a local upgrade does not publish to GitHub or npm.
+Repository locator: `github:eternalfight/dsh-deep-ptc-lead`. It installs content actually published there; a local upgrade does not publish to GitHub or npm.
 
 Installing the same bundle updates it. Upgrading from the persona-only release requires a Host plugin reload; reopen the app if the settings card has not appeared. Installation does not change the default mode for unrelated new sessions.
 
@@ -510,14 +543,14 @@ The checker parses `!!js` as data and asserts the derivation invariants: every o
 
 Main files: `cordis.patch.yml` is the settings entry; `lib/index.mjs` manages revisions; `lib/model.mjs` builds isolated execution configurations; `lib/executor.mjs` extends the official bash executor for WSL/Zsh; `lib/terminal.mjs` runs the official shell tool the declaration names, with interruptible waits and the Zsh dialect; `lib/jobs-tool.mjs` and `lib/ask-user.mjs` run the official job and question tools the declaration names; `lib/host.mjs` resolves those official modules through the installed runtime; `lib/guard.mjs`, `lib/rules.mjs`, `lib/sleep-lint.mjs` and `lib/reachable.mjs` implement the pause/polling guard and interruptible waits; `lib/client.js` is the generated client bundle built from `src/client/`; `lib/upstream.mjs` locates and parses the installed PTC declaration; `lib/preset.json` holds the persona and the fallback snapshot used only when that declaration is unavailable.
 
-Uninstall with `plugin_manager` action `remove_bundle`, target `dsh-deep-ptc-mode`. Local link installations depend on their source directory: uninstall before deleting it.
+Uninstall with `plugin_manager` action `remove_bundle`, target `dsh-deep-ptc-lead`. Local link installations depend on their source directory: uninstall before deleting it.
 
 ## Author
 
-Deep PTC mode is written and maintained by [lishize20040802-rgb](https://github.com/lishize20040802-rgb).
+This fork is maintained by [eternalfight](https://github.com/eternalfight). Deep PTC itself is written and maintained by [lishize20040802-rgb](https://github.com/lishize20040802-rgb), whose preset, docs and 2.6.5 baseline this release builds on.
 
-- Issues and feature requests: [GitHub issues](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode/issues)
-- Email: lishize20040802@gmail.com
+- Issues and feature requests: [GitHub issues](https://github.com/eternalfight/dsh-deep-ptc-lead/issues)
+- Upstream project: [lishize20040802-rgb/dsh-deep-ptc-mode](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode)
 
 ### Contributors
 

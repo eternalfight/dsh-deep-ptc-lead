@@ -30,7 +30,7 @@ export function createTaskBrief({ React, h, tf, commandError, projectionValue, u
   const closeIcon = () => svg(14, [h('path', { key: 1, d: 'm4.5 4.5 7 7m0-7-7 7', ...stroke })]);
 
   // Whether a card is folded, remembered per browser so a closed receipt stays closed after a reload.
-  const FOLD_KEY = 'dsh-deep-ptc-mode:folded-cards';
+  const FOLD_KEY = 'dsh-deep-ptc-lead:folded-cards';
   const folds = (() => { try { return JSON.parse(globalThis.localStorage?.getItem(FOLD_KEY) ?? '{}') ?? {}; } catch { return {}; } })();
   function useFold(key, initial) {
     const [value, setValue] = React.useState(() => typeof folds[key] === 'boolean' ? folds[key] : initial);

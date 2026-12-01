@@ -37,7 +37,7 @@ export function requiredPeerPackages() {
     for (const pattern of patterns) {
       for (const match of text.matchAll(pattern)) {
         const pkg = match[1].split('/').slice(0, 2).join('/');
-        if (pkg !== 'dsh-deep-ptc-mode') packages.add(pkg);
+        if (pkg !== 'dsh-deep-ptc-lead') packages.add(pkg);
       }
     }
   }
@@ -100,13 +100,13 @@ export function assertDerivation(upstream, preset, { environment = 'wsl', wslDis
       // Deep PTC owns the model-visible skill catalog: the official row stays as the fallback but is
       // disabled, and the skill manager registers the same tool at the same scope.
       assert.equal(derivedById.get(row.id)?.disabled, true, 'official skill row is disabled in favour of the skill manager');
-      assert.ok(derivedRows.some(item => item.name === 'dsh-deep-ptc-mode/skill-manager'), 'the skill manager row is present');
+      assert.ok(derivedRows.some(item => item.name === 'dsh-deep-ptc-lead/skill-manager'), 'the skill manager row is present');
       continue;
     }
     const candidate = derivedById.get(row.id) ?? derivedRows.find(item => item.name === row.name || item.config?.upstream === row.name);
     assert.ok(candidate, `official row ${row.id ?? row.name} is missing from the derived preset`);
     if (isWrapped(row)) {
-      assert.match(candidate.name, /^dsh-deep-ptc-mode\//u);
+      assert.match(candidate.name, /^dsh-deep-ptc-lead\//u);
       assert.equal(candidate.config?.upstream, row.name, `${row.id} loads the official module ${row.name}`);
       const officialConfig = row.config ?? {};
       for (const key of Object.keys(officialConfig)) {
@@ -138,22 +138,22 @@ export function assertDerivation(upstream, preset, { environment = 'wsl', wslDis
   // safe mode (the virtual DSH found exactly that with a new row).
   const manifest = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'));
   for (const row of derivedRows) {
-    if (typeof row.name !== 'string' || !row.name.startsWith('dsh-deep-ptc-mode/')) continue;
-    const module = row.name.slice('dsh-deep-ptc-mode/'.length);
+    if (typeof row.name !== 'string' || !row.name.startsWith('dsh-deep-ptc-lead/')) continue;
+    const module = row.name.slice('dsh-deep-ptc-lead/'.length);
     assert.ok(existsSync(new URL(`lib/${module}.mjs`, root)), `preset row ${row.id} names lib/${module}.mjs, which must exist`);
     assert.equal(manifest.exports?.[`./${module}`], `./lib/${module}.mjs`, `preset row ${row.id} needs ${module} in package.json exports`);
   }
-  const guard = derivedRows.filter(row => row.name === 'dsh-deep-ptc-mode/guard');
+  const guard = derivedRows.filter(row => row.name === 'dsh-deep-ptc-lead/guard');
   assert.equal(guard.length, 1, 'one reachability guard');
   assert.equal(guard[0].config.foregroundSeconds, foregroundSeconds);
-  const compatibility = derivedRows.filter(row => row.name === 'dsh-deep-ptc-mode/tool-compatibility');
+  const compatibility = derivedRows.filter(row => row.name === 'dsh-deep-ptc-lead/tool-compatibility');
   assert.equal(compatibility.length, 1, 'one scoped compatibility observer, no extra capability');
   assert.equal(preset.description, presetDescription({ kind: 'environment', environment, distribution: wslDistribution }));
 
   // Top-level order among untouched rows is preserved.
   const upstreamOrder = upstream.plugins.filter(row => !isPersona(row) && !isShell(row)).map(row => row.id);
   const derivedOrder = preset.plugins
-    .filter(row => row && !isPersona(row) && !String(row.name).startsWith('dsh-deep-ptc-mode/')
+    .filter(row => row && !isPersona(row) && !String(row.name).startsWith('dsh-deep-ptc-lead/')
       && row.id !== 'execution' && row.id !== 'reachability')
     .map(row => row.id)
     .filter(id => upstreamOrder.includes(id));

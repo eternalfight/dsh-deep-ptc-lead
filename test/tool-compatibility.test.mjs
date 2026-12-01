@@ -305,13 +305,13 @@ test('tool names are read from installed source without running it', () => {
 test('the tool directory separates official tools from third-party ones and attributes both', () => {
   let reads = 0;
   const sources = { '@deepseek-ai/dsh-tool-terminal': 'defineTool({ name: "terminal_open" })', 'third-party-plugin': 'defineTool({ name: "better_read" })',
-    '@vendor/renamed': 'defineTool({ name: "renamed_read" })', '@deepseek-ai/dsh-tool-off': 'defineTool({ name: "off_tool" })', 'dsh-deep-ptc-mode/guard': 'defineTool({ name: "ours" })' };
+    '@vendor/renamed': 'defineTool({ name: "renamed_read" })', '@deepseek-ai/dsh-tool-off': 'defineTool({ name: "off_tool" })', 'dsh-deep-ptc-lead/guard': 'defineTool({ name: "ours" })' };
   const entries = [
     { options: { name: '@deepseek-ai/dsh-tool-terminal' } },
     { options: { name: '@deepseek-ai/dsh-tool-subagent', config: { toolName: 'subagent' } } },
     { options: { name: '@deepseek-ai/dsh-tool-off' }, disabled: true },
     { options: { name: 'third-party-plugin' } },
-    { options: { name: 'dsh-deep-ptc-mode/guard' } },
+    { options: { name: 'dsh-deep-ptc-lead/guard' } },
     { options: { name: 'cordis:group' } },
     { options: { name: '@deepseek-ai/dsh-unreadable' } },
   ];

@@ -11,7 +11,7 @@ const fromRuntime = createRequire(root + 'package.json');
 const stageRoot = path.resolve(__dirname, '..');
 registerHooks({ resolve(specifier, context, next) {
   if (specifier.startsWith('@deepseek-ai/')) return next(specifier, { ...context, parentURL: pathToFileURL(root + '__integration__.mjs').href });
-  if (specifier === 'dsh-deep-ptc-mode' || specifier.startsWith('dsh-deep-ptc-mode/'))
+  if (specifier === 'dsh-deep-ptc-lead' || specifier.startsWith('dsh-deep-ptc-lead/'))
     return next(pathToFileURL(stageRoot + '/lib/' + (specifier.split('/')[1] || 'index') + '.mjs').href, context);
   return next(specifier, context);
 } });
@@ -179,11 +179,11 @@ registerHooks({ resolve(specifier, context, next) {
   }
   const registryFiber = rootContext.plugin(TestPresetRegistry);
   await registryFiber;
-  await rootContext.loader.create({ id: 'deep-ptc-settings', name: 'dsh-deep-ptc-mode', config: { environment: 'wsl', wslDistribution: distribution } });
+  await rootContext.loader.create({ id: 'deep-ptc-settings', name: 'dsh-deep-ptc-lead', config: { environment: 'wsl', wslDistribution: distribution } });
   await rootContext.loader.await();
   assert.equal(registered.at(-1).plugins.find(row => row.id === 'execution').config[0].config.environment, 'wsl');
   const updated = new Promise(resolve => { nextRegistration = resolve; });
-  await rootContext.loader.update('deep-ptc-settings', { id: 'deep-ptc-settings', name: 'dsh-deep-ptc-mode', config: { environment: 'powershell', wslDistribution: 'Ubuntu' } });
+  await rootContext.loader.update('deep-ptc-settings', { id: 'deep-ptc-settings', name: 'dsh-deep-ptc-lead', config: { environment: 'powershell', wslDistribution: 'Ubuntu' } });
   await updated;
   assert.equal(registered.at(-1).plugins.find(row => row.id === 'execution').config[0].name, '@deepseek-ai/dsh-pwsh-sandbox');
   assert.equal(registered[0].plugins.find(row => row.id === 'execution').config[0].config.environment, 'wsl');

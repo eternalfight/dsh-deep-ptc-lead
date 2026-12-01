@@ -1,0 +1,64 @@
+# GUARD-SPEC — delegationGuard / 防假完成守卫语义（task-4 设计件）
+
+挂载：`tools/pre-execute`（waterfall PreToolDecision：allow|deny|cancel|ask），与 lib/rules.mjs reachabilityGuard 同形状：
+`delegationGuard(config, ledgerOf, teamsOf = () => undefined, langOf = () => undefined) => (exec) => denialReason | undefined`
+- `config`: leadMode('off'|'advise'|'strict'，默认 advise)、maxDirectWrites(默认5)、maxDirectFiles(默认3)、maxOverridesPerTurn(默认3)
+- `ledgerOf(exec.agent)` → { directWork: {count, lastTool, overrides, turn}, board, roster }（ledger 投影 API，见 LEAD-CONTRACT）
+- `teamsOf(exec.agent)` → agentTeams 服务或 undefined（write_scopes 冲突检查在活体时用 listTasks 实时查；undefined 时退回台账 board）
+
+## 1. 工具分类（按工具名字符串集合，大小写敏感，与 preset 行名对齐）
+COORDINATION（永远放行，且**重置 directWork 计数**）：
+list_agents, subagent, subagent_fork, send_message, wait_agent, interrupt_agent,
+team_task_create, team_task_get, team_task_list, team_task_update,
+create_goal, get_goal, update_goal（complete 另见 §4）, pause/resume 视 update_goal 的 action,
+todo_write, plan/plan-mode 命令, ask_user_question, schedule_*,
+subagent, subagent_fork, workflow（委派本身）,
+只读/观察类：ops_read_files, ops_inspect_local_file, ops_glob, ops_grep, ops_stat(若载), ops_result(page/release), list_mcp_resources, read_mcp_resource, web_search, web_fetch, research, cache_search, advanced_search, multi_search, platform_search, video_search, weather, acp_status, search_context, cordis_inspect_*。
+
+PRODUCTION（计数对象）：
+write, edit, ops_write_file, ops_edit_file, ops_replace, ops_copy, ops_move, ops_remove,
+ops_bash / bash / pwsh / zsh —— 除白名单短读命令（git status/log/diff --stat、ls、cat 单个已知小文件难判定，从简：**shell 一律 PRODUCTION**，但纯 `git status|log|diff|show --stat`、`npm test|run check|run lint` 前缀命令记为 VERIFICATION：PRODUCTION 计数 +1 但**也**算盯梢动作，不重置、不拒绝；实现为 isVerificationCommand(argv) 保守前缀表）。
+
+TRANSPORT（既非 PRODUCTION 也非 COORDINATION）：
+run_code —— PTC 模式下它是**传输层**，不是一件活。会话里每个真实工具调用都是 run_code 程序里 dispatch 出来的子调用，宿主记在 `tool/ptc-dispatch-start`（带独立 subCallId）；`tool/call` 只承载 run_code 本身。宿主自己就把它当保留传输（`tools.restrict()` 拒绝把 run_code 作为可限制名，注释写明它是 "reserved PTC mode presentation transport"）。
+判它作 PRODUCTION 的后果（真实会话实测）：连击数每步 +1 而与干了什么无关（486 连击 / 越权 0），所有协调子调用都看不见 → 连击永不清零；而拒绝落在 run_code 上 = 拒绝掉整个会话的工具面（实测连拒 7 次 `你已连续 480 次…`，模型只能原样重试）。
+正确做法：只 fold `tool/ptc-dispatch-start` 的子调用名，run_code 一律跳过（分类为 neutral，守卫 §2/§3 都早退）。
+
+未分类工具（present、skill、render_ui、plugin_* 等）：中立——不计数、不重置、不拦。
+
+## 2. 判定表（仅 leadMode=strict 会 deny；advise 只记账）
+| 条件 | off | advise | strict |
+|---|---|---|---|
+| COORDINATION | allow(重置计数) | allow(重置) | allow(重置) |
+| PRODUCTION 且 directWork.count < maxDirectWrites | allow, count+1 | allow, count+1 | allow, count+1 |
+| PRODUCTION 且 count ≥ maxDirectWrites | allow | allow；ledger 头 ⚠「已连击 N 次单干，先分发」 | **deny**：固定话术（见 §3），count 不变 |
+| 被 deny 后同调用重试（同 turn、同工具、同 target） | — | — | allow 一次，overrides+1、count 重置 0（逃生通道；override 打点入台账） |
+| overrides ≥ maxOverridesPerTurn（同 turn） | — | 提示升级 | allow 但 ledger 头 ⚠ 用户可见升级行（雷达转卡片） |
+
+固定话术（zh，双语随 langOf）：
+「你是 Lead：已连续 {count} 次亲自生产操作且期间没有任何协调动作。先把这块拆成 team_task 指派给队友（subagent / subagent_fork / team_task_create 也算分发），或说明为何必须亲自做后原样重试一次（系统将记录为 override）。参考花名册：{roster 摘要}。」
+
+## 3. write_scopes 冲突（strict/advise 都拦；advise→仅 ⚠）
+exec 目标路径 P（fs/write-intent 有 actor 版本备选，先用 tools/pre-execute 里 args 的 path/file_path，取不到→跳过冲突检查仅计直写）：
+实时/台账 board 中 status=in_progress、owner≠本 agent、writeScopes 任一前缀匹配 P → deny：
+「{path} 在任务 {taskId}「{subject}」的作业范围内，owner={ownerName}。越界写入会互相覆盖：找 {ownerName} 协调（send_message），或让 lead 端改任务范围。」
+owner 是自己的 in_progress 任务 → 直接放行（仍计直写）。
+路径规范化：相对 → 会话根 join、反斜杠→正斜杠、大小写不敏感盘符比较（win32）。
+
+## 4. 防假完成（update_goal 特判，先于 §2 分类）
+`update_goal` 且 args.action==='complete'：
+- board 快照（台账 board ∪ 活体 listTasks）存在 pending/in_progress → deny：「任务板未完成：{pending N}/{in_progress M}，最后验收证据缺失。先 team_task_get 逐项验收并 complete，再来收口 goal。」
+- board 为空但本 goal 周期内无任何 team_task_get 调用记录（ledger 打点 `lastTaskGetAt`）→ deny：要求先逐项 team_task_get 验收（防“看板全绿但没验过”）。
+- 通过 → allow。
+`team_task_update` action==='complete'：allow，但**post 记点**：返回体附「下一个动作」提示由 §5 生成。
+
+## 5. team_task_update complete 的 next-action 附言（advise/strict 均附）
+由 ledger/雷达计算，取第一个非空：
+1) ready 未认领任务 id → 「还有 ready:{ids}，指派或认领。」2) pending 且无阻塞 → 「{ids} 可拆解指派。」3) idle 队友 + 未分配 todo → 「{names} 空闲，拆任务给他/她。」4) objective 未完成且无活源 → 「跑差距检查：整合/验收/衍生活，或向用户交付。」
+
+## 6. 装配与故障隔离
+- guard 内部任何异常 → 记日志、放行该次（同 reachabilityGuard 的降级哲学），连续 5 异常自我停用并在 ledger 头标注。
+- leadMode=off：delegationGuard 不挂载；防假完成 §4 仍挂载（goal 完整性与模式无关），可用独立键 falseCompletionGuard 关掉。
+
+## 7. 测试判定表（test/lead-guard.test.mjs）
+行=场景（连击前/后/被拒重试/overrides 满/scopes 冲突/advise 模式同名场景/off 模式/update_goal 三态/next-action 优先级 1-4 各一/路径大小写与盘符归一），列=期望（allow|deny|⚠标记|计数变化）。假 ledger+假 teamsOf 驱动，风格照 test/reachability.test.mjs。

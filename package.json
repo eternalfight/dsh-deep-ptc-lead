@@ -1,7 +1,7 @@
 {
-  "name": "dsh-deep-ptc-mode",
-  "version": "2.6.5",
-  "description": "Deep PTC for DeepSeek Harness: interruptible jobs, selectable shells, uncapped interactive cards, high-capacity project cards, a task brief that verifies acceptance as the work proceeds, per-skill model visibility, deep sleep mode for unattended runs, adjustable alert sounds with your own audio, on-demand tools and skills, and a virtual DSH for testing plugins.",
+  "name": "dsh-deep-ptc-lead",
+  "version": "1.11.0",
+  "description": "Lead mode for Deep PTC on DeepSeek Harness: a Team Lead that keeps its role across context compaction, dispatches instead of doing the work, watches background jobs, and caps how many teammates work at once.",
   "type": "module",
   "keywords": [
     "dsh-plugin",
@@ -46,11 +46,11 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode.git"
+    "url": "git+https://github.com/lishize20040802-rgb/dsh-deep-ptc-lead.git"
   },
-  "homepage": "https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode#readme",
+  "homepage": "https://github.com/lishize20040802-rgb/dsh-deep-ptc-lead#readme",
   "bugs": {
-    "url": "https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode/issues"
+    "url": "https://github.com/lishize20040802-rgb/dsh-deep-ptc-lead/issues"
   },
   "files": [
     "cordis.patch.yml",
@@ -92,6 +92,7 @@
     "./jobs-tool": "./lib/jobs-tool.mjs",
     "./ask-user": "./lib/ask-user.mjs",
     "./guard": "./lib/guard.mjs",
+    "./lead": "./lib/lead.mjs",
     "./tool-compatibility": "./lib/tool-compatibility.mjs",
     "./tool-overrides": "./lib/tool-overrides.mjs",
     "./preset-compat": "./lib/preset-compat.mjs",

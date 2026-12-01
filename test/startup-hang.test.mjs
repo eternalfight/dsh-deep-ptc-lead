@@ -3,7 +3,7 @@
 // Earlier, apply() awaited `ctx.plugin({inject:[...]}).await()` and the agent-presets registry. When a
 // service never settled on a given boot, the plugin stayed `starting` and the profile failed:
 //   "Host startup exceeded 60 seconds; Still loading: deep-ptc-settings
-//    (dsh-deep-ptc-mode, starting, 56 s)."
+//    (dsh-deep-ptc-lead, starting, 56 s)."
 // Thanks to Freezecatmeow for the diagnosis and the first version of these tests (#19).
 //
 // Now apply() waits for no service: the layers start when their services exist, the preset is

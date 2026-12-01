@@ -277,7 +277,7 @@ test('the preset wraps the official shell, job and question modules and caps the
   const group = preset.plugins.find(row => row.id === 'execution');
   assert.deepEqual(group.config[0].config, { environment: 'wsl', wslDistribution: 'Ubuntu', base: '@deepseek-ai/dsh-bash-sandbox',
     options: { timeoutMs: 45000, maxTimeoutMs: 45000 } });
-  assert.deepEqual(group.config[1], { id: 'tool-bash', name: 'dsh-deep-ptc-mode/terminal', config: { upstream: '@deepseek-ai/dsh-tool-bash' } });
+  assert.deepEqual(group.config[1], { id: 'tool-bash', name: 'dsh-deep-ptc-lead/terminal', config: { upstream: '@deepseek-ai/dsh-tool-bash' } });
   // Question cards are on by default, so the guard's prompt names ask_user instead of the timed box.
   assert.deepEqual(preset.plugins.find(row => row.id === 'reachability').config, { foregroundSeconds: 45, questionCards: true });
   const noCards = configuredPreset(template, { environment: 'wsl', wslDistribution: 'Ubuntu', conversationCards: false }, 'win32');
@@ -292,6 +292,6 @@ test('the preset wraps the official shell, job and question modules and caps the
     { id: 'executor', name: '@deepseek-ai/dsh-pwsh-sandbox', config: { timeoutMs: 30000, maxTimeoutMs: 30000 } });
   const zsh = configuredPreset(template, { environment: 'zsh', wslDistribution: '' }, 'darwin');
   assert.deepEqual(zsh.plugins.find(row => row.id === 'execution').config[1],
-    { id: 'tool-zsh', name: 'dsh-deep-ptc-mode/terminal', config: { upstream: '@deepseek-ai/dsh-tool-bash', dialect: 'zsh' } });
+    { id: 'tool-zsh', name: 'dsh-deep-ptc-lead/terminal', config: { upstream: '@deepseek-ai/dsh-tool-bash', dialect: 'zsh' } });
   assert.throws(() => normalizeForegroundSeconds(2), /5 to 600/);
 });

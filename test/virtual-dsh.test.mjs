@@ -28,7 +28,7 @@ function realHome() {
   mkdirSync(join(root, 'outside'), { recursive: true });
   writeFileSync(tgz, '');
   writeFileSync(join(profile, 'package.json'), JSON.stringify({ dependencies: {
-    ui: `link:${slash(join(home, 'local-plugins', 'ui'))}`, pkg: `file:${slash(tgz)}`, 'dsh-deep-ptc-mode': '2.2.0' } }, null, 2));
+    ui: `link:${slash(join(home, 'local-plugins', 'ui'))}`, pkg: `file:${slash(tgz)}`, 'dsh-deep-ptc-lead': '2.2.0' } }, null, 2));
   writeFileSync(join(profile, 'pnpm-lock.yaml'), [
     'importers:', '  .:', '    dependencies:',
     '      ui:', '        specifier: link:' + slash(join(home, 'local-plugins', 'ui')), '        version: link:../../local-plugins/ui',

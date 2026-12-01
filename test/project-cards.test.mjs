@@ -320,9 +320,9 @@ test('the tool is a Deep PTC preset row and honours the settings switch', async 
   let on = true;
   await install(host.ctx, host.records, { store, enabled: () => on });
   const rows = options => deriveDeepPtc(snapshot, { environment: 'powershell', ...options }, 'win32').preset.plugins.map(row => row.name);
-  assert.ok(rows({}).includes('dsh-deep-ptc-mode/project-tool'));
-  assert.ok(!rows({ projectCards: false }).includes('dsh-deep-ptc-mode/project-tool'), 'off in settings: not in new sessions');
-  assert.ok(!rows({ safeMode: true }).includes('dsh-deep-ptc-mode/project-tool'));
+  assert.ok(rows({}).includes('dsh-deep-ptc-lead/project-tool'));
+  assert.ok(!rows({ projectCards: false }).includes('dsh-deep-ptc-lead/project-tool'), 'off in settings: not in new sessions');
+  assert.ok(!rows({ safeMode: true }).includes('dsh-deep-ptc-lead/project-tool'));
   const registered = new Map();
   applyProjectTool({ effect: fn => fn(), tools: { register: definition => { registered.set(definition.name, definition); return () => {}; } } });
   const tool = registered.get(PROJECT_TOOL);

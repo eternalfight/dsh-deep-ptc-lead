@@ -83,7 +83,7 @@ function fixture({ snapshot, mutate = async () => true, outcome = { ok: true, va
   if (betterSidebar) ctx.betterSidebar = betterSidebar;
   ctx.inject = (deps, callback) => callback(ctx);
   plugin.apply(ctx);
-  return { slots, tabTypes, document, legacy: slots.get('sidebar.right.pane.tab#dsh-deep-ptc-mode'), dock: slots.get('conversation.composer.dock#deep-ptc-side'),
+  return { slots, tabTypes, document, legacy: slots.get('sidebar.right.pane.tab#dsh-deep-ptc-lead'), dock: slots.get('conversation.composer.dock#deep-ptc-side'),
     writes, calls, copies, dispose: () => effects.forEach(cleanup => cleanup()),
     setLocale: id => { localeId = id; localeRevision++; for (const listener of localeListeners) listener(); } };
 }
@@ -129,9 +129,9 @@ const outputs = count => Array.from({ length: count }, (_, index) => ({
 test('the panel uses the composer dock and its own settings page, with a hint for saved sidebar tabs', () => {
   const f = fixture({ snapshot: windows() });
   assert.deepEqual(plain(f.tabTypes.map(type => ({ id: type.id, kind: type.kind, guide: type.guide.map(entry => entry.id) }))),
-    [{ id: 'dsh-deep-ptc-mode', kind: 'deep-ptc', guide: [] }]);
+    [{ id: 'dsh-deep-ptc-lead', kind: 'deep-ptc', guide: [] }]);
   assert.equal(f.tabTypes[0].title(), 'sideTitle');
-  assert.ok(f.slots.has('sidebar.right.pane.tab.title#dsh-deep-ptc-mode'));
+  assert.ok(f.slots.has('sidebar.right.pane.tab.title#dsh-deep-ptc-lead'));
   assert.equal(f.slots.get('settings.section#deep-ptc').slot.label(), 'title');
   assert.ok(f.slots.has('settings.section.icon#deep-ptc'));
   // No entry reuses another plugin's id, so the settings nav lists Agent presets once.
@@ -486,7 +486,7 @@ test('an appearance plugin turns effects off by default, but an explicit choice 
     assert.equal(view.root.findByProps({ role: 'switch', 'aria-label': 'visualEffects' }).props['aria-checked'], false);
     assert.match(text(view), /visualEffectsAuto/u);
   });
-  const chosen = new Map([['dsh-deep-ptc-mode:visual-effects', '1']]);
+  const chosen = new Map([['dsh-deep-ptc-lead:visual-effects', '1']]);
   await withSettings(fixture({ snapshot: windows(), storage: chosen, browser: { document: styled } }), async view => {
     assert.equal(view.root.findByProps({ role: 'switch', 'aria-label': 'visualEffects' }).props['aria-checked'], true);
     assert.match(text(view), /visualEffectsHint/u);
@@ -637,6 +637,25 @@ test('other modes have no Deep PTC side panel or capsule', async () => {
   });
 });
 
+test('the settings page carries the lead controls next to the environment form', async () => {
+  const f = fixture({ snapshot: windows() });
+  const page = f.slots.get('settings.section#deep-ptc');
+  let view;
+  await act(async () => { view = Renderer.create(React.createElement(page.render, {})); });
+  try {
+    assert.equal(view.root.findAllByType('form').length, 1, 'still exactly the environment form');
+    const mode = view.root.findAllByProps({ role: 'radiogroup', 'aria-label': 'leadMode' });
+    assert.equal(mode.length, 1, 'the lead strength radiogroup is on the settings page');
+    const strict = mode[0].findAll(node => node.props.role === 'radio').find(node => node.props.children === 'leadStrict');
+    await act(async () => strict.props.onClick());
+    assert.deepEqual(plain(f.writes.at(-1)), { ops: [{ op: 'set', path: ['lead', 'leadMode'], value: 'strict' }], revision: 7 });
+    // The number rows are divs on purpose: a second <form> would submit the environment form on Enter.
+    const writes = view.root.findAllByProps({ 'aria-label': 'leadDirectWrites' });
+    assert.equal(writes.length, 1, 'the write budget is editable here too');
+    assert.equal(writes[0].parent.type, 'div');
+  } finally { await act(async () => view.unmount()); }
+});
+
 test('the settings page holds the form, the effects switch and copyable diagnostics', async () => {
   const f = fixture({ snapshot: windows() });
   const page = f.slots.get('settings.section#deep-ptc');
@@ -647,7 +666,7 @@ test('the settings page holds the form, the effects switch and copyable diagnost
     assert.equal(view.root.findAllByProps({ role: 'switch', 'aria-label': 'visualEffects' }).length, 1);
     const copy = view.root.findAllByType('button').find(node => node.props.children === 'diagCopy');
     await act(async () => copy.props.onClick());
-    assert.match(view.root.findByType('pre').props.children, /dsh-deep-ptc-mode client \| effects=/u);
+    assert.match(view.root.findByType('pre').props.children, /dsh-deep-ptc-lead client \| effects=/u);
   } finally { await act(async () => view.unmount()); }
 });
 
@@ -726,7 +745,7 @@ test('the capsule position is a remembered choice, and hidden leaves the sidebar
     assert.equal(option('placementAuto').props['aria-checked'], true);
     assert.match(text(settings), /placementAutoNow/u);
     await act(async () => option('placementHidden').props.onClick());
-    assert.equal(storage.get('dsh-deep-ptc-mode:capsule-placement'), 'hidden');
+    assert.equal(storage.get('dsh-deep-ptc-lead:capsule-placement'), 'hidden');
     // The tab type is listed on the new-tab guide while the capsule is hidden.
     assert.deepEqual(plain(f.tabTypes.at(-1).guide.map(entry => entry.id)), ['deep-ptc']);
     await withComposer(f, {}, async (view, within) => {
@@ -744,7 +763,7 @@ test('the capsule position is a remembered choice, and hidden leaves the sidebar
     await act(async () => option('placementDock').props.onClick());
     assert.deepEqual(plain(f.tabTypes.at(-1).guide), []);
   } finally { await act(async () => settings.unmount()); }
-  await withComposer(fixture({ snapshot: windows(), storage: new Map([['dsh-deep-ptc-mode:capsule-placement', 'toolbar']]) }), {},
+  await withComposer(fixture({ snapshot: windows(), storage: new Map([['dsh-deep-ptc-lead:capsule-placement', 'toolbar']]) }), {},
     async (view, within) => assert.equal(capsules(within('toolbar')).length, 1, 'a stored choice applies without compact themes'));
 });
 
@@ -760,7 +779,7 @@ test('the side panel edge resizes the panel within bounds and remembers the widt
     await act(async () => handle().props.onKeyDown({ key: 'ArrowLeft', shiftKey: false, preventDefault() {} }));
     await settle();
     assert.equal(sidecar().props.style.width, 296);
-    assert.equal(storage.get('dsh-deep-ptc-mode:side-panel-width'), '296');
+    assert.equal(storage.get('dsh-deep-ptc-lead:side-panel-width'), '296');
     // Dragging the left edge leftwards widens the panel; the release is what gets remembered.
     const listeners = {};
     const target = { addEventListener: (type, fn) => { listeners[type] = fn; }, removeEventListener: type => { delete listeners[type]; }, setPointerCapture() {} };
@@ -768,19 +787,19 @@ test('the side panel edge resizes the panel within bounds and remembers the widt
     await act(async () => listeners.pointermove({ clientX: 700 }));
     await settle();
     assert.equal(sidecar().props.style.width, 496);
-    assert.equal(storage.get('dsh-deep-ptc-mode:side-panel-width'), '296', 'not written while dragging');
+    assert.equal(storage.get('dsh-deep-ptc-lead:side-panel-width'), '296', 'not written while dragging');
     await act(async () => listeners.pointermove({ clientX: 0 }));
     await act(async () => listeners.pointerup({}));
     await settle();
     assert.equal(sidecar().props.style.width, 640, 'clamped to the room left for the conversation');
-    assert.equal(storage.get('dsh-deep-ptc-mode:side-panel-width'), '640');
+    assert.equal(storage.get('dsh-deep-ptc-lead:side-panel-width'), '640');
     assert.equal(Object.keys(listeners).length, 0, 'the drag listeners are removed on release');
     await act(async () => handle().props.onDoubleClick());
     await settle();
     assert.equal(sidecar().props.style.width, 280);
   });
   // The remembered width shrinks to fit a smaller room instead of covering the conversation.
-  const small = fixture({ snapshot: windows(), storage: new Map([['dsh-deep-ptc-mode:side-panel-width', '600']]) });
+  const small = fixture({ snapshot: windows(), storage: new Map([['dsh-deep-ptc-lead:side-panel-width', '600']]) });
   small.document.width = 900;
   await withPanel(small, {}, async view => {
     assert.equal(view.root.findByProps({ className: 'dpt-sidecar' }).props.style.width, 360);
@@ -904,7 +923,7 @@ test('panel sections reorder by drag or keyboard, and the order is remembered', 
     await act(async () => grips()[0].props.onKeyDown({ key: 'ArrowDown', preventDefault() {} }));
     assert.deepEqual(order(), ['environment', 'sshTitle', 'sleepSection', 'creativeSwitch', 'projectTab', 'agentsTitle', 'jobsTitle', 'toolsSection', 'outputsTitle']);
   });
-  assert.deepEqual(JSON.parse(storage.get('dsh-deep-ptc-mode:panel-order')), ['environment', 'ssh', 'sleep', 'creative', 'project', 'agents', 'jobs', 'tools', 'outputs'], 'hidden sections keep a place too');
+  assert.deepEqual(JSON.parse(storage.get('dsh-deep-ptc-lead:panel-order')), ['environment', 'ssh', 'sleep', 'creative', 'project', 'agents', 'jobs', 'tools', 'outputs'], 'hidden sections keep a place too');
 });
 
 test('the panel location setting moves the whole panel into the right sidebar tab', async () => {
@@ -916,7 +935,7 @@ test('the panel location setting moves the whole panel into the right sidebar ta
     const option = label => group.findAll(node => node.props.role === 'radio' && node.props.children === label)[0];
     assert.equal(option('locationBeside').props['aria-checked'], true, 'beside the conversation by default');
     await act(async () => option('locationSidebar').props.onClick());
-    assert.equal(storage.get('dsh-deep-ptc-mode:panel-location'), 'sidebar');
+    assert.equal(storage.get('dsh-deep-ptc-lead:panel-location'), 'sidebar');
   });
   assert.deepEqual(plain(f.tabTypes.at(-1).guide.map(entry => entry.id)), ['deep-ptc'], 'the sidebar page is offered on the new-tab guide');
   await withComposer(f, {}, async (view, within) => {
@@ -942,7 +961,7 @@ test('with dsh-better-sidebar the panel is one of its pages and the capsule open
     openTab: (seed, scope) => opened.push({ seed, scope }),
   };
   const nativeOpens = [];
-  const f = fixture({ snapshot: windows(), betterSidebar, storage: new Map([['dsh-deep-ptc-mode:panel-location', 'sidebar']]),
+  const f = fixture({ snapshot: windows(), betterSidebar, storage: new Map([['dsh-deep-ptc-lead:panel-location', 'sidebar']]),
     sidebar: { openTab: kind => nativeOpens.push(kind) } });
   assert.equal(registered.length, 1);
   assert.equal(registered[0].id, 'deep-ptc:panel');

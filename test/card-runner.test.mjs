@@ -40,7 +40,7 @@ test('disabledShellTools hides the Deep PTC shell tool row (#23)', () => {
   assert.deepEqual(normalizeDisabledShellTools(undefined), []);
   const terminal = preset => {
     let found;
-    const visit = rows => rows.forEach(row => { if (row.name === 'dsh-deep-ptc-mode/terminal') found = row; if (row.group) visit(row.config); });
+    const visit = rows => rows.forEach(row => { if (row.name === 'dsh-deep-ptc-lead/terminal') found = row; if (row.group) visit(row.config); });
     visit(preset.plugins);
     return found;
   };
@@ -63,19 +63,19 @@ test('disabledShellTools hides the Deep PTC shell tool row (#23)', () => {
 });
 
 test('safe mode keeps the selected shell unless the execution rows failed', () => {
-  const hasMapped = preset => JSON.stringify(preset.plugins).includes('dsh-deep-ptc-mode/executor');
+  const hasMapped = preset => JSON.stringify(preset.plugins).includes('dsh-deep-ptc-lead/executor');
   const kept = deriveDeepPtc(snapshot, { environment: 'wsl', wslDistribution: 'Ubuntu', safeMode: true, safeKeepsExecution: true, safeModeReason: 'tool-jobs (x): boom' }, 'win32');
   assert.ok(hasMapped(kept.preset), 'WSL stays selected');
   assert.equal(kept.report.environment, 'wsl');
   assert.match(kept.preset.description, /Safe mode: tool-jobs/u);
-  assert.ok(!JSON.stringify(kept.preset.plugins).includes('dsh-deep-ptc-mode/guard'), 'the rest of Deep PTC stays off');
-  assert.ok(!JSON.stringify(kept.preset.plugins).includes('dsh-deep-ptc-mode/jobs-tool'));
+  assert.ok(!JSON.stringify(kept.preset.plugins).includes('dsh-deep-ptc-lead/guard'), 'the rest of Deep PTC stays off');
+  assert.ok(!JSON.stringify(kept.preset.plugins).includes('dsh-deep-ptc-lead/jobs-tool'));
   const official = deriveDeepPtc(snapshot, { environment: 'wsl', safeMode: true }, 'win32');
   assert.ok(!hasMapped(official.preset));
   assert.equal(official.report.environment, 'official');
-  assert.ok(touchesExecution('executor (dsh-deep-ptc-mode/executor): cannot load'));
+  assert.ok(touchesExecution('executor (dsh-deep-ptc-lead/executor): cannot load'));
   assert.ok(touchesExecution('execution (cordis:group): never started'));
-  assert.ok(touchesExecution('tool-bash (dsh-deep-ptc-mode/terminal): boom'));
-  assert.ok(!touchesExecution('tool-jobs (dsh-deep-ptc-mode/jobs-tool): boom'));
-  assert.ok(!touchesExecution('reachability (dsh-deep-ptc-mode/guard): boom'));
+  assert.ok(touchesExecution('tool-bash (dsh-deep-ptc-lead/terminal): boom'));
+  assert.ok(!touchesExecution('tool-jobs (dsh-deep-ptc-lead/jobs-tool): boom'));
+  assert.ok(!touchesExecution('reachability (dsh-deep-ptc-lead/guard): boom'));
 });

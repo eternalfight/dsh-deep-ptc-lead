@@ -25,7 +25,7 @@ registerHooks({ resolve(specifier, context, next) {
   if (specifier === 'js-yaml' || specifier.startsWith('@deepseek-ai/')) {
     return next(specifier, { ...context, parentURL: runtimeBase });
   }
-  if (specifier === 'dsh-deep-ptc-mode' || specifier.startsWith('dsh-deep-ptc-mode/')) {
+  if (specifier === 'dsh-deep-ptc-lead' || specifier.startsWith('dsh-deep-ptc-lead/')) {
     const name = specifier.split('/')[1] || 'index';
     return next(pathToFileURL(path.join(stage, 'lib', `${name}.mjs`)).href, context);
   }
@@ -40,7 +40,7 @@ function resolveRows(rows, unresolved, resolved) {
     if (typeof row.name !== 'string') continue;
     // Deep PTC rows load the official module their config names (`upstream`, or `base` for the
     // mapped executor); those official names must resolve like any inherited row.
-    const names = row.name.startsWith('dsh-deep-ptc-mode/')
+    const names = row.name.startsWith('dsh-deep-ptc-lead/')
       ? [row.config?.upstream, row.config?.base].filter(name => typeof name === 'string')
       : row.name.startsWith('cordis:') ? [] : [row.name];
     for (const name of names) {

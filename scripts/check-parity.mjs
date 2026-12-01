@@ -23,9 +23,9 @@ const scenario = process.argv[2] ?? 'plain';
 const useWsl = scenario === 'cards-wsl';
 const parentURL = pathToFileURL(path.join(modules, '__parity__.mjs')).href;
 registerHooks({ resolve(specifier, context, next) {
-  if (scenario === 'own-row-fails' && specifier === 'dsh-deep-ptc-mode/guard') throw new Error('simulated: this row cannot load');
-  if (specifier === 'dsh-deep-ptc-mode') return next(pathToFileURL(path.join(stage, 'lib/index.mjs')).href, context);
-  if (specifier.startsWith('dsh-deep-ptc-mode/')) return next(pathToFileURL(path.join(stage, 'lib', `${specifier.split('/')[1]}.mjs`)).href, context);
+  if (scenario === 'own-row-fails' && specifier === 'dsh-deep-ptc-lead/guard') throw new Error('simulated: this row cannot load');
+  if (specifier === 'dsh-deep-ptc-lead') return next(pathToFileURL(path.join(stage, 'lib/index.mjs')).href, context);
+  if (specifier.startsWith('dsh-deep-ptc-lead/')) return next(pathToFileURL(path.join(stage, 'lib', `${specifier.split('/')[1]}.mjs`)).href, context);
   if (specifier.startsWith('@deepseek-ai/')) return next(specifier, { ...context, parentURL });
   return next(specifier, context);
 } });
@@ -49,7 +49,7 @@ const patches = [
   ...declared('@deepseek-ai/dsh-base/cordis.patch.yml'),
   { insert: [{ id: 'agent-preset-registry', name: '@deepseek-ai/dsh-agent-preset-registry', config: { default: 'ptc' } }] },
   ...declared('@deepseek-ai/dsh-web-app/presets/ptc.patch.yml'),
-  { insert: [{ id: 'deep-ptc-settings', name: 'dsh-deep-ptc-mode', config: {
+  { insert: [{ id: 'deep-ptc-settings', name: 'dsh-deep-ptc-lead', config: {
     pluginLab: scenario === 'creative',
     environment: useWsl ? 'wsl' : process.platform === 'win32' ? 'powershell' : 'bash', wslDistribution: '',
     ...scenario === 'tool-overrides' ? {

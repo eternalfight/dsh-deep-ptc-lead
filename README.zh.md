@@ -2,13 +2,20 @@
 
 你的需求被整理成「本次任务」：在一张卡里逐条确认，进行中显示在输入框上方，完成或放弃后归档进特点卡片，留下整个工作区的任务记录。模型发出的结果卡片自动并排，审批、提问和提案在对话里即时出现、互不排队。卡片等你时有提示音和右下角弹窗（音量可调、可换成自己的音频片段），手机上的 DSH Go 也能回答；模型可以自己打开虚拟 DSH 测试插件。想先去睡一觉时打开侧边栏的**深度睡眠**：模型把还缺的问题一次问完，你确认设定后它自己跑到目标完成，中途不再打断你。
 
-[English](README.md) · MIT · 当前版本 **2.6.5**
+[English](README.md) · MIT · 当前版本 **1.11.0**
 
 [更新日志](CHANGELOG.md) · [测试报告](TEST_REPORT.md) · [插件协作与验证范围](COMPATIBILITY.md)
 
 深度 PTC 是 DeepSeek Harness 的 Agent 模式，支持进度汇报、澄清提问、按任务规模制定计划，以及可插话的后台任务。它以已安装的官方 PTC 预设为基础，提供可选执行环境、按需加载工具和 Skill，以及面向第三方插件的两层预设身份适配。卡片同时面向人和模型：你看到清晰的卡片，模型读到带编号、出处和状态的精确上下文；任务卡把你消息里的目标、约束和验收标准整理成条目，确认后可以把原话移出模型上下文。互动卡片不再有条数上限，特点卡片与任务卡能容纳的记录大幅提高；验收随做随验，中途新增的任务会把自己的验收标准补进同一张卡。插件内置与 DSH 已装的每个 skill 都能单独设置「模型可见」。
 
 面板位于对话区侧边，包含执行环境、深度睡眠模式、深度创造模式与虚拟 DSH、子代理、后台任务、输出文件、SSH 连接和工具状态。面板宽度可拖动调整。小胶囊用于展开和收起面板，默认在输入框下方，也可放进工具栏或隐藏。设置里有独立的「深度 PTC」页。界面特效采用轻量渲染，检测到外观插件时默认关闭。
+
+## 1.11.0 的变化
+
+- **Lead 模式**：领队会话在压缩之后仍然记得自己是领队。每个 pre-step 重新注入一条 `【LEAD LEDGER】` 锚点，人设改写为 `## You are the Team Lead`，自己动手做的生产工作会被计数，`strict` 下还被拒绝。
+- **计数只看真实工作**：独自连续数从 `tool/ptc-dispatch-start` 事件折出，协调调用会把它清零，`run_code` 这层传输不再每步自动加一。
+- **锚点周围的守卫**：`spawn_teammate` 的并发上限、任务板写入的作用域守卫、任务板仍有未完成条目时拒绝 `update_goal(complete)`，以及一个把停滞或失败的 job 报出来的看门狗，外加在不产生 step 时也能送达的空闲唤醒。
+- **设置**：`lead:` 配置块放模式、写入与文件上限、覆盖预算、并发上限、停滞与空闲分钟数以及两个开关；控件同时出现在插件设置页和领队会话的插件面板上。
 
 ## 2.6.5 的变化
 
@@ -174,6 +181,32 @@
 | 3 | **执行中休眠、失联** | 由代码强制：前台等待超过 30 秒自动转后台且不杀命令；你发消息时正在等待的命令约 2 秒内转后台，模型立刻看到消息；前台超过 5 秒的 sleep/Start-Sleep 直接拒绝；job 完成自动唤醒模型。 |
 | 4 | **不做计划或计划不可见** | 按预计耗时分档：≤5 分钟内部计划直接做；5–20 分钟先展示计划，不等审批就执行；>20 分钟先给计划、等你批准。估计升档时重新说明；你可以在任一步调整方向，显式 plan mode 优先。 |
 | 5 | **没用好简洁上下文与 unlimited token** | 预设从官方 PTC 现场派生，继承官方简洁组合；工具目录精简、完整 schema 按需加载，避免上下文被工具定义撑爆；人设写明本模式 token 预算无限、把预算花在读取/搜索/命令/验证上，同时禁止注水和啰嗦。提示词不改变实际计费或 token 上限。 |
+
+## Lead 模式：不会忘记自己是领队
+
+领队在任务开头很清楚自己的活是分发。丢掉的正是这份认识：一次压缩之后角色从上下文里消失，模型只剩眼前的任务，于是开始自己动手做。它自己启动的后台命令也是这样被忘掉的——下一步的上下文里没有任何东西说某个 job 已经停滞、某个子代理已经沉默。
+
+Lead 模式在 `deep-ptc` 预设之上加了身份层。一个持久投影 `deepPtcLeadState` 把目标、子代理名册、任务板、后台 job 和一个「独自计数」折成能穿过压缩的会话状态，并在每个 agent pre-step 把这份状态作为 `【LEAD LEDGER】` 用户块重新注入：五项职责（拆解→分发→盯梢→验收→整合）、名册上每个子代理的沉默时长、任务板计数和当前连续数。因为它在回合中途也会注入，回合进行中的压缩不会把它去掉；刚发生过压缩的那一步还会额外收到一条一次性系统消息。仅领队会话中，官方预设的 `## Delegate deliberately` 段会被改写成 `## You are the Team Lead`：一段委派循环、「先协调再产出」、四分支决策树（缺口 → 整合 / 核实 / 派生新任务 / 交付），以及红线「「自己做更快」不是理由」。同一个插件里的其他会话保持原文。
+
+| 机制 | 做什么 |
+| --- | --- |
+| 身份锚点 | 每个 pre-step 的 `【LEAD LEDGER】` 块，带职责、含沉默时长的名册、任务板计数和连续数 |
+| 人设改写 | `## Delegate deliberately` 变成 `## You are the Team Lead`，只对领队会话 |
+| 独自检测 | 两级。`advise` 只在账本上加一行警告；`strict` 拒绝这次调用，并告知领队去委派。原样重发同一次调用一次会被当作显式覆盖接受；超过每回合上限后，账本会写明预算已用尽 |
+| 并发上限 | `maxConcurrentTeammates`（默认 2，0 关闭）：已有这么多子代理在 running / provisioning 时，`spawn_teammate` 被拒绝。已在干活的子代理不受影响 |
+| 任务板作用域守卫 | 写入路径落在别人的 `write_scopes` 里会被拒绝 |
+| 假完成守卫 | 任务板还有 pending / in-progress 条目时，或没记录过 `task_get` 验证时，`update_goal(complete)` 被拒绝。没有名册也没有任务板的独自会话不受此限 |
+| 看门狗 | 输出超过 `stallMinutes` 没有增长的 job，以及没人处理的失败或被杀的 job，变成账本头部的警告行送到下一步 |
+
+独自计数统计的是真实生产工具调用，不是 PTC 传输层。PTC 模式下每次真实调用都以 `run_code` 子派发（`tool/ptc-dispatch-start`）到达，`run_code` 这一层本身记为中性；协调类调用——`send_message`、`list_agents`、`spawn_teammate`、`todo_write`、任务板——把连续数清零。反过来按传输层计数的话，无论领队做了什么每步都会加一，协调变得不可见，一次拒绝还会挡住领队整个工具面。
+
+目标仍未完成、而所有唤醒来源都空时，会触发一次空闲点名。开着 `idleWake`（默认开）时，它还会向领队自己的会话投递一次性的宿主排程，所以即使领队一个 step 都不在生成，这次催促也能送到；仅由这次投递引起的一轮不会重置空闲计时。
+
+打开方式是把 `lead.leadMode` 设为 `strict`；默认是 `advise`，只提醒不拦。`lead:` 块里还有 `maxDirectWrites`（默认 5）、`maxDirectFiles`（默认 3）、`maxOverridesPerTurn`（默认 3）、`maxConcurrentTeammates`（默认 2）、`idleNudgeMinutes`（默认 2）、`stallMinutes`（默认 5）、`falseCompletionGuard`（默认开）和 `idleWake`（默认开）。同样的控件出现在插件设置页和领队会话的插件面板上。
+
+这层的边界值得写明。它只作用于 `deep-ptc` 预设的领队会话；不在这套预设里的对话什么也拿不到。`advise` 模式下它是建议性的——账本行照写，调用照跑。它也拦不住一个不认拒绝理由、不断重试的模型：第二次完全相同的尝试会被当作显式覆盖，坚持到底的领队最终还是能做成。
+
+计数规则拿一份真实会话日志核对过：把它的 4526 行重放进折叠，得到 393 次派发，其中 178 次是生产操作、34 次是协调动作，最终连续数是 49，而不是旧规则按传输层报出的 486。重放暴露出的是哪几条规则，已经由单元测试钉住。
 
 ## 按“一切皆插件”做的进一步能力
 
@@ -464,13 +497,13 @@ Deep PTC 可以把其他插件提供的能力接进同一项任务：用 **DrawA
 本地目录或构建产物可通过插件管理器安装：
 
 ```js
-plugin_manager({ action: "install_bundle", target: "dsh-deep-ptc-mode@2.3.4" })
+plugin_manager({ action: "install_bundle", target: "dsh-deep-ptc-lead@1.11.0" })
 // 也可从本地目录或安装包安装：
-plugin_manager({ action: "install_bundle", target: "C:\\path\\to\\dsh-deep-ptc-mode" })
-// 或 target: "C:\\path\\to\\dsh-deep-ptc-mode-2.3.4.tgz"
+plugin_manager({ action: "install_bundle", target: "C:\\path\\to\\dsh-deep-ptc-lead" })
+// 或 target: "C:\\path\\to\\dsh-deep-ptc-lead-1.11.0.tgz"
 ```
 
-GitHub 地址：`github:lishize20040802-rgb/dsh-deep-ptc-mode`。该地址安装远端实际内容；本地升级不会自动发布到 GitHub/npm。
+GitHub 地址：`github:eternalfight/dsh-deep-ptc-lead`。该地址安装远端实际内容；本地升级不会自动发布到 GitHub/npm。
 
 已有旧版时，安装同一个 bundle 即更新。从只有 persona 的旧版切到 1.3.0，需要宿主重新加载插件；桌面端若未出现设置卡片，可重新打开应用。安装不会将其他新任务的默认模式改为深度 PTC。
 
@@ -527,13 +560,14 @@ npm pack
 - `lib/preset.json`：persona，以及仅在声明不可用时的回退快照。
 - `test/`、`scripts/check.mjs`、`compatibility.json`：回归与上游差异检查。
 
-卸载使用插件管理器的 `remove_bundle`，目标为 `dsh-deep-ptc-mode`。本地 link 安装直接依赖源目录，应先卸载再删除目录。
+卸载使用插件管理器的 `remove_bundle`，目标为 `dsh-deep-ptc-lead`。本地 link 安装直接依赖源目录，应先卸载再删除目录。
 
 ## 作者
 
-深度PTC模式由 [lishize20040802-rgb](https://github.com/lishize20040802-rgb) 编写与维护。
+本分支由 [eternalfight](https://github.com/eternalfight) 维护。深度PTC模式本身由 [lishize20040802-rgb](https://github.com/lishize20040802-rgb) 编写与维护，本版基于其预设、文档与 2.6.5 基线。
 
-- 问题与需求：[GitHub Issues](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode/issues)
+- 问题与需求：[GitHub Issues](https://github.com/eternalfight/dsh-deep-ptc-lead/issues)
+- 上游项目：[lishize20040802-rgb/dsh-deep-ptc-mode](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode)
 - 邮箱：lishize20040802@gmail.com
 
 ### 贡献者

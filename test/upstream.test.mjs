@@ -121,7 +121,7 @@ test('default derivation is unchanged, and plugin lab copies only rows the creat
   assert.equal(executor.config.pwshPath, 'D:\\pwsh.exe');
   assert.match(executor.name, /pwsh/u);
   const bash = deriveDeepPtc(upstream, { environment: 'bash', shellExecutable: '/opt/bin/bash' }, 'linux').preset.plugins.find(row => row.id === 'execution').config[0];
-  assert.equal(bash.name, 'dsh-deep-ptc-mode/executor');
+  assert.equal(bash.name, 'dsh-deep-ptc-lead/executor');
   assert.equal(bash.config.environment, 'bash');
   assert.equal(bash.config.shellExecutable, '/opt/bin/bash');
   const loaded = await loadCreativePreset({
@@ -141,7 +141,7 @@ test('default derivation is unchanged, and plugin lab copies only rows the creat
   assert.ok(lab.plugins.some(row => row.id === 'tool-added' && row.name === '@someone/renamed'));
   assert.equal(lab.plugins.filter(row => row.id === 'persona').length, 1);
   assert.ok(!lab.plugins.some(row => String(row.name).includes('host-runner')));
-  assert.ok(lab.plugins.some(row => row.name === 'dsh-deep-ptc-mode/lab'));
+  assert.ok(lab.plugins.some(row => row.name === 'dsh-deep-ptc-lead/lab'));
   const skillProviders = lab.plugins.filter(row => row.id.startsWith('skill-filesystem'));
   assert.equal(skillProviders.length, 1);
   assert.deepEqual(skillProviders[0].config.customSkillDirs, [join('C:/presets', 'cordis', 'skills')]);
@@ -169,9 +169,9 @@ test('the bundled fallback snapshot composes like the pinned declaration', () =>
 
 test('platform and environment coverage select the intended executor', () => {
   const cases = [
-    ['win32', 'wsl', 'dsh-deep-ptc-mode/executor', 'wsl'],
+    ['win32', 'wsl', 'dsh-deep-ptc-lead/executor', 'wsl'],
     ['win32', 'powershell', '@deepseek-ai/dsh-pwsh-sandbox', undefined],
-    ['darwin', 'zsh', 'dsh-deep-ptc-mode/executor', 'zsh'],
+    ['darwin', 'zsh', 'dsh-deep-ptc-lead/executor', 'zsh'],
     ['linux', 'bash', '@deepseek-ai/dsh-bash-sandbox', undefined],
     ['linux', 'auto', '@deepseek-ai/dsh-bash-sandbox', undefined],
   ];
@@ -206,7 +206,7 @@ test('replaces official rows nested inside a group and keeps the execution group
   const { preset } = derive(upstream);
   const all = [];
   walkRows(preset.plugins, row => all.push(row));
-  const replacements = { 'tool-jobs': 'dsh-deep-ptc-mode/jobs-tool', 'tool-ask-user': 'dsh-deep-ptc-mode/ask-user' };
+  const replacements = { 'tool-jobs': 'dsh-deep-ptc-lead/jobs-tool', 'tool-ask-user': 'dsh-deep-ptc-lead/ask-user' };
   for (const row of moved) {
     if (replacements[row.id] !== undefined) {
       assert.equal(all.find(candidate => candidate.id === row.id)?.name, replacements[row.id]);

@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.11.0 — 2026-12-01
+
+本版是本插件自己的 1.x 线起点，基于上游 `dsh-deep-ptc-mode` 2.6.5 改名发布为 `dsh-deep-ptc-lead`；agent 预设 id 仍是 `deep-ptc`，设置行 id 仍是 `deep-ptc-settings`。在此之上新增 **Lead 模式**：给 Team Lead 用的身份层，让领队在上下文压缩之后仍然记得自己是领队，而不是开始自己把活干完。
+
+- **最关键的修正：独自计数改为统计真实工作，而不是 PTC 传输层**。PTC 模式下每次真实调用都以 `run_code` 子派发（`tool/ptc-dispatch-start`）到达。以前按传输层计数，无论领队做了什么，每步都会加一，协调因此不可见；一旦触发拒绝，还会挡住领队整个工具面。现在连续数从 `tool/ptc-dispatch-start` 事件折出，`run_code` 本身记为中性，`send_message`、`list_agents`、`spawn_teammate`、`todo_write`、任务板这些协调调用把连续数清零。
+- **身份锚点每个 pre-step 重新注入**：持久投影 `deepPtcLeadState` 把目标、子代理名册、任务板、后台 job 和连续数折成会话状态，并被注入为 `【LEAD LEDGER】` 用户块——五项职责（拆解→分发→盯梢→验收→整合）、含沉默时长的名册、任务板计数、当前连续数。回合中途也会注入，所以压缩不会把它抹掉；刚发生压缩的那一步另有一条一次性系统消息。
+- **人设改写只对领队会话生效**：官方预设的 `## Delegate deliberately` 段改写为 `## You are the Team Lead`，含委派循环、「先协调再产出」、四分支决策树（缺口 → 整合 / 核实 / 派生新任务 / 交付）和红线「「自己做更快」不是理由」。同插件内其他会话不受影响。
+- **独自检测两级**：`advise` 只在账本上加一行警告；`strict` 直接拒绝这次调用并提示去委派，原样重发同一次调用一次视为显式覆盖；超过每回合上限后账本写明预算用尽。
+- **并发上限**：`maxConcurrentTeammates`（默认 2，0 关闭）——已有这么多子代理在 running / provisioning 时拒绝 `spawn_teammate`；已经在干活的子代理不受影响，原样重试一次视为覆盖。
+- **任务板作用域守卫**：写入路径落在他人 `write_scopes` 内会被拒绝。**假完成守卫**：任务板仍有 pending / in-progress 条目，或没记录过 `task_get` 验证时，拒绝 `update_goal(complete)`；无名册、无任务板的独自会话豁免。
+- **看门狗与空闲唤醒**：输出超过 `stallMinutes` 没有增长的 job，以及没人处理的失败或被杀 job，成为账本头部的警告行并送到下一步 pre-step。目标仍开着而所有唤醒来源都空时触发空闲点名；开着 `idleWake`（默认开）时还会向领队自己的会话投递一次性宿主排程，因此领队不产生 step 时也能收到催促，且仅由该投递引起的一轮不重置空闲计时。
+- **设置**：插件配置新增 `lead:` 块——`leadMode`（`off`/`advise`/`strict`，默认 `advise`）、`maxDirectWrites`（默认 5）、`maxDirectFiles`（默认 3）、`maxOverridesPerTurn`（默认 3）、`maxConcurrentTeammates`（默认 2）、`idleNudgeMinutes`（默认 2）、`stallMinutes`（默认 5）、`falseCompletionGuard`（默认开）、`idleWake`（默认开）。控件同时出现在插件设置页和领队会话的插件面板上。
+- **实测核对**：把一份真实会话日志的 4526 行重放进折叠，得到 393 次派发（178 次生产、34 次协调）、最终连续数 49；旧规则对同一份日志报的是 486。
+
+- This release starts this fork's own 1.x line. It is based on upstream `dsh-deep-ptc-mode` 2.6.5 and ships as `dsh-deep-ptc-lead`; the agent preset id stays `deep-ptc` and the settings row id stays `deep-ptc-settings`. On top of it comes **Lead mode**, an identity layer for a Team Lead agent so a lead still knows it is a lead after a compaction instead of starting to do everything itself.
+- **The headline correctness fix: solo counting follows real work, not the PTC transport.** In PTC mode every real call arrives as a `run_code` sub-dispatch (`tool/ptc-dispatch-start`). Counting the transport raised the streak by one per step whatever the lead did, made coordination invisible, and a denial would have blocked the lead's whole tool surface. The streak is now folded from `tool/ptc-dispatch-start` events, the `run_code` call itself counts as neutral, and coordination calls — `send_message`, `list_agents`, `spawn_teammate`, `todo_write`, the task board — reset it to zero.
+- **An identity anchor re-injected at every pre-step**: the durable projection `deepPtcLeadState` folds the objective, the teammate roster, the task board, background jobs and the streak into session state, which is injected as a `【LEAD LEDGER】` user block: the five duties (拆解→分发→盯梢→验收→整合), the roster with each teammate's silence duration, the task-board counts and the current streak. It is injected mid-turn as well, so a compaction cannot remove it, and the step where a compaction just happened also gets a one-shot system message.
+- **The persona rewrite applies to lead sessions only**: the official preset's `## Delegate deliberately` section becomes `## You are the Team Lead`, with a delegate loop, "coordinate before you produce", a four-branch decision tree (gap → integrate / verify / derive new work / deliver) and the red line 「自己做更快」不是理由. Other conversations in the same plugin are untouched.
+- **Solo detection in two levels**: `advise` writes a warning line to the ledger only; `strict` denies the call and tells the lead to delegate, and re-issuing the exact same call once is accepted as an explicit override; past the per-turn cap the ledger says the budget is exhausted.
+- **Concurrency cap**: `maxConcurrentTeammates` (default 2, 0 disables) refuses `spawn_teammate` while that many teammates are already running or provisioning. Teammates already on the job are unaffected, and one exact retry is accepted as an override.
+- **Task-board scope guard**: a write whose paths fall inside another owner's `write_scopes` is refused. **False-completion guard**: `update_goal(complete)` is refused while the board still holds pending or in-progress tasks, or when no `task_get` verification was recorded; a solo session with no roster and no board is exempt.
+- **Watchdog and idle wake**: jobs whose output has not grown for `stallMinutes`, and failed or killed jobs nobody handled, become warning lines in the ledger header that reach the next pre-step. An idle roll-call fires when the objective is still open and every wake source is empty; with `idleWake` (default on) it also files a one-shot host-schedule delivery to the lead's own session, so the nag lands even when the lead generates no steps, and a turn caused by that delivery alone does not reset the idle clock.
+- **Settings**: the plugin config gains a `lead:` block — `leadMode` (`off`/`advise`/`strict`, default `advise`), `maxDirectWrites` (default 5), `maxDirectFiles` (default 3), `maxOverridesPerTurn` (default 3), `maxConcurrentTeammates` (default 2), `idleNudgeMinutes` (default 2), `stallMinutes` (default 5), `falseCompletionGuard` (default on), `idleWake` (default on). The controls appear both on the plugin's settings page and on the plugin's panel for a lead conversation.
+- **Measured**: replaying a real session log (4,526 lines) through the fold gives 393 dispatches - 178 production, 34 coordination - and a final streak of 49, where the old transport-based rule reported 486 on the same log.
+
 ## 2.6.5 — 2026-12-01
 
 - **项目卡片按 DSH 工作区隔离**：PROJECT-CARDS.md 以前像 AGENTS.md 一样从会话目录逐级向上找，子目录里的独立工作区会继承并使用父工作区的卡片——每轮把父工作区全部卡片注入提示词，在子工作区写入时也落到父文件（#63）。现在先按工作区注册表的会话归属确定工作区根，找不到归属时取最近的包含该目录的工作区；路径固定为工作区根下的 PROJECT-CARDS.md，不再向上搜索。没有工作区服务的旧宿主仍保留原来的向上查找。行为变化：嵌套工作区不再读取父目录的卡片，需要共享时请把文件放到工作区根。

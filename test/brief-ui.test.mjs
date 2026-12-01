@@ -157,7 +157,7 @@ test('display and approval nodes share the chat timeline and settle at the origi
     ['deep-ptc-project-proposals', 'project', { inlineNew: true, proposals: [{ id: 'P1' }] }, null],
   ]) {
     const def = f.definitions.get(kind);
-    const event = { type: 'plugin:dsh-deep-ptc-mode/' + type, seq: 12, data: first };
+    const event = { type: 'plugin:dsh-deep-ptc-lead/' + type, seq: 12, data: first };
     const start = { event, location: { kind: 'session' } };
     const { id } = def.match[event.type](event);
     if (update) assert.equal(def.match[event.type]({ ...event, seq: 21, data: update }).id, id);

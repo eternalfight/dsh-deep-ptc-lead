@@ -15,7 +15,7 @@ const unavailable = new Set();
 registerHooks({ resolve(specifier, context, next) {
   if (unavailable.has(specifier)) throw Object.assign(new Error(`Cannot find package '${specifier}'`), { code: 'ERR_MODULE_NOT_FOUND' });
   if (specifier.startsWith('@deepseek-ai/')) return next(specifier, { ...context, parentURL });
-  if (specifier.startsWith('dsh-deep-ptc-mode/'))
+  if (specifier.startsWith('dsh-deep-ptc-lead/'))
     return next(pathToFileURL(path.join(stage, 'lib', `${specifier.split('/')[1]}.mjs`)).href, context);
   return next(specifier, context);
 } });
@@ -41,7 +41,7 @@ async function scenario(label, { withCommands = true, breakSession = false }) {
   await root.plugin(AgentPresetRegistry, { default: 'probe' });
   if (breakSession) unavailable.add('@deepseek-ai/dsh-session');
   const release = await root.agentPresets.register({ id: 'probe', plugins: [
-    { id: 'tool-compatibility', name: 'dsh-deep-ptc-mode/tool-compatibility', config: { enabled: true } },
+    { id: 'tool-compatibility', name: 'dsh-deep-ptc-lead/tool-compatibility', config: { enabled: true } },
   ] });
   const inventory = await root.agentPresets.compositionInventory();
   unavailable.clear();

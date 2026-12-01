@@ -6,9 +6,9 @@ import snapshot from '../lib/preset.json' with { type: 'json' };
 
 test('only failed rows count against the preset; waiting rows are kept', () => {
   assert.deepEqual(classifyDiagnosis(undefined), { failed: [], pending: [] });
-  const waiting = 'reachability (dsh-deep-ptc-mode/guard): waiting for tools, systemPrompt';
+  const waiting = 'reachability (dsh-deep-ptc-lead/guard): waiting for tools, systemPrompt';
   assert.deepEqual(classifyDiagnosis(waiting), { failed: [], pending: [waiting] });
-  const failed = 'tool-jobs (dsh-deep-ptc-mode/jobs-tool): Cannot find module x';
+  const failed = 'tool-jobs (dsh-deep-ptc-lead/jobs-tool): Cannot find module x';
   const never = 'execution (cordis:group): never started';
   assert.deepEqual(classifyDiagnosis(`${failed}\n${waiting}\r\n${never}\n`), { failed: [failed, never], pending: [waiting] });
 });
