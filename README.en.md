@@ -1,0 +1,592 @@
+# Deep PTC mode
+
+[中文](README.md) · MIT · **1.12.0**
+
+[Changelog](CHANGELOG.md) · [Test report](TEST_REPORT.md) · [Plugin workflows and verification](COMPATIBILITY.md)
+
+Deep PTC is a DeepSeek Harness agent mode with progress reports, clarifying questions, task-size planning, and interruptible background work. It builds on the installed official PTC preset with selectable shells, on-demand tools and skills, and a two-layer preset identity adapter for third-party plugins. Cards face both you and the model: you see a clear card, the model reads precise context with ids, sources and states; the task brief files the goals, constraints and acceptance criteria in your messages and, once you confirm, can take the raw messages out of the model's context. Interactive cards are uncapped, project cards and the task brief hold far more records, and acceptance is verified as the work proceeds, with every task you add mid-way bringing its own checks. Every skill this plugin and DSH can load is listed in settings with its own model-visibility switch. Alert sounds are adjustable and can use your own clipped audio. When you want to step away, turn on **deep sleep** in the side panel: the model asks every open question in one batch, and after you confirm the settings it works on its own until the objective is complete without interrupting you again.
+
+The panel sits beside the conversation and shows the environment, Deep sleep mode, Deep creative mode with the virtual DSH, subagents, jobs, output files, SSH connections and tool state. The panel width can be dragged. The capsule expands or collapses it; it sits below the composer by default and can move into the toolbar or be hidden. Deep PTC also has its own settings page. Visual effects are lightweight and start off when an appearance plugin is installed.
+
+## Changes in 1.12.0
+
+- **Night shift**: the lead starts one from the conversation and then stops asking for anyone. Four hard budgets (wall clock, goal rounds, three idle rounds, the same error three times) are checked on every pre-step, and hitting one pauses the goal, delivers a closing report and waits for the user. It needs no schedule and no confirmation card; continuity comes from the host's own goal-round driver.
+- **Only the conversation can start it**: `deep_night action=start` is refused unless the user spoke in this turn, so a goal round cannot extend its own shift.
+- **Settings**: a `lead.night` block holds the two budgets, the idle and error limits and the switch, in the Lead area of the plugin's settings page.
+
+## Changes in 1.11.0
+
+- **Lead mode**: a lead session keeps its role through compaction. A `【LEAD LEDGER】` anchor is re-injected at every pre-step, the persona is rewritten into `## You are the Team Lead`, and production work done solo is counted and, in `strict`, refused.
+- **Solo counting follows real work**: the streak is folded from `tool/ptc-dispatch-start` events, so coordination calls reset it and the `run_code` transport no longer raises it by one per step.
+- **Guards around the anchor**: a concurrency cap on `spawn_teammate`, a scope guard on task-board writes, a refusal of `update_goal(complete)` while the board is still open, and a watchdog that reports stalled and failed jobs, with an idle wake that reaches a lead generating no steps.
+- **Settings**: a `lead:` block holds the mode, the write and file caps, the override budget, the concurrency cap, the stall and idle minutes and the two switches; the controls appear in the plugin's settings page and in the panel of a lead conversation.
+
+## Changes in 2.6.5
+
+- **Project cards follow the DSH workspace**: a nested workspace no longer inherits its parent's cards or writes into them; the file is resolved from the workspace root that owns the conversation, with the old upward search kept only for hosts that expose no workspace registry. Share cards across workspaces by placing them at a common workspace root.
+
+## Changes in 2.6.4
+
+- **Trimming one alert sound leaves the others alone**: a trim used to overwrite every other row of the sound index; only the trimmed sound changes now.
+- **Deep sleep mode turned on in the settings works at once**: if DSH started with it off, turning it on later no longer leaves a switch without its command until a restart. The in-conversation switch behaves as before.
+- **Safer credential cleanup in the virtual DSH**: a single credential file is deleted right away, and a link is removed without following it into the real directory.
+
+## Changes in 2.6.3
+
+- **Settings in three modules**: a sticky segmented bar at the top of the settings page switches between Basic, Skills and Cards. Basic holds the execution environment, the deep sleep switch, notifications and sounds, appearance and diagnostics; Cards holds the four card switches; Skills holds the skill list and its per-skill visibility switch. Arrow keys move between modules, and an unsaved environment draft or a skill filter survives a switch.
+- **No "This task" bar before the question batch**: while deep sleep is still gathering questions, the row above the composer stays hidden and appears once the batch is posted.
+- **The note under "needs changes" reaches the model**: the free-text answer on the confirmation card is forwarded verbatim instead of being dropped.
+
+## Changes in 2.6.2
+
+- **A quieter side panel**: the deep sleep row shows only the phase ("Running unattended", "Waiting for confirmation", ...); the objective, the round and the answered-card count stay in the conversation's cards instead of repeating in the panel.
+
+## Changes in 2.6.1
+
+- **The skill catalog is no longer re-sent every step**: `agent/pre-step` receives only the messages claimed for the current step, so the old lookup could never find a previous catalog and every step appended a full copy (#57). The baseline now comes from the session events: the newest catalog still on the surface. The first step publishes it, an unchanged catalog publishes nothing, and a visibility change publishes one update; hosts without a readable log fall back to process memory. The "replaced only when its content changes" promise from 2.5.6 is finally true.
+
+## Changes in 2.6.0
+
+- **Long messages stay recoverable after condensation**: the brief keeps a 6,000-character summary, while `task_brief source` pages the original by `offset` and reports the total, the remaining characters and the next offset; the condensed stub names where the rest is.
+- **Partial skill discovery no longer overwrites the complete list**: only a complete host snapshot refreshes the persistent cache, so installed skills stay visible in settings after a conversation closes.
+- **Settings and the executor agree on skill invocation**: the live list reads `invocation.modelInvocable`, treats a missing policy as user-only, and shows the "user only" label correctly.
+
+## Changes in 2.5.9
+
+- **Virtual DSH quota in deep sleep**: each run starts with 20 uses and the first 20 need no approval; when the model expects more, it requests 3x its estimate as the total in the initial batch (at least 20, at most 200), and the user can edit it. The quota clears at the end and the next run seeds 20 again.
+
+## Changes in 2.5.8
+
+- **Settings no longer overflow sideways**: content is bounded by its container and shrinks in narrow windows; skill descriptions wrap fully and take height instead of forcing a single wide line, so no horizontal scrolling is needed.
+
+## Changes in 2.5.7
+
+- **Junction-safe virtual DSH cleanup**: stopping or cleaning a virtual DSH unlinks the NTFS junctions / symlinks in its temporary home first, so the real local plugin survives (#55).
+- **Session cache recovered**: the task brief and deep-sleep projections no longer write undefined; the projection versions are bumped, so old frozen cache rows are dropped at read time and rebuilt from the log (#51/#53).
+- **User text no longer breaks prompt assembly**: literal double-brace text in the task brief, project cards, subagent messages and deep-sleep objective is used as written (#52).
+- **No duplicate native question card on desktop**: the mirrored-question listener finds its hook by the before/after hook count, not callback identity (#54).
+- **Long-session optimisation removed**: the setting and content-visibility rule are gone; long-session performance is left to the host (#50).
+
+## Changes in 2.5.6
+
+- **Skill management**: Settings → Deep PTC gains Skills, listing every skill from this plugin and from DSH with its source and a per-skill model-visibility switch. A hidden skill leaves the model catalog and the skill tool refuses it by name, while a typed /skill-name still loads it explicitly. The list is kept per profile and a change applies at once.
+- **A sturdier skill catalog**: Deep PTC now owns the model-visible catalog and the skill loader (the official row stays in the preset, disabled). Hiding does not depend on importing host modules while the preset mounts, and the catalog message is replaced only when its content changes.
+
+## Changes in 2.5.5
+
+- **No cap on interactive cards**: a question card carries any number of questions, one deep-sleep batch any number of cards, and the confirmation card any number of summary rows. Previously 5 questions, 8 cards and 8 rows.
+- **Much higher project-card limits**: 1000 items per card (was 60), 2000 characters per item (was 500), a 48k-character model snapshot (was 16k); completed tasks keep 1000 entries (was 60) with the newest 100 (was 8) shown to the model.
+- **A higher task-brief limit, and archiving frees the card**: 200 items (was 40) of up to 600 characters (was 300); completing a task empties the brief and its archive record no longer occupies a task-brief slot.
+- **Acceptance runs with the work**: each acceptance item is verified and marked done as soon as its work finishes, instead of at the end of the round; the brief state shows `Acceptance: x/y verified` with the items still open, and a goal filed with no check gets a missing-acceptance reminder.
+- **Tasks added mid-way bring their checks**: a request that arrives during the task is filed with its acceptance criteria into the same brief instead of the first round owning every check; deep sleep does the same for a message that arrives during a run.
+
+## Changes in 2.5.4
+
+- **A switch for Deep sleep mode in the side panel**: it now uses the same switch and label row as Deep creative mode instead of a text button, with the phase, answered cards, objective and round moved to the note under the switch.
+
+- **A long-session switch (on by default)**: off-screen assistant text skips layout and paint through content-visibility, so scrolling and page switches stay lighter. Turn it off in Settings → Appearance → Long-session optimisation.
+- **Less repeated work in the plugin**: the capsule summary and the panel's subagent list recompute at most every 400ms, so streaming no longer recomputes them on every session update.
+
+## Changes in 2.5.3
+
+- **Deep sleep mode**: a switch in the side panel, on or off any number of times in one conversation. Turning it on makes the model ask every open question in one batch of small cards (no limit on the number of cards or on the questions each card carries; the answers arrive together as one message), then post a confirmation card listing the goal, route, constraints, acceptance and deliverable. Only your "satisfied, start" starts the unattended run. The host's goal rounds drive it: finishing a turn starts the next round until the model marks the goal complete; details it never asked about are its own decision, recorded in the task brief. A message from you pauses the run so the model can ask about the new information and confirm again; turning the switch off pauses it and turning it back on resumes. While the mode is on the task brief is filed without item-by-item confirmation. An older host without the goal service says so instead of looping.
+- **A settings switch**: the settings page gains a Deep sleep mode switch; when it is off, the side-panel switch and the deep_sleep tool do not exist.
+
+## Changes in 2.5.2
+
+- **Your own alert sounds**: the settings page gains a volume slider that previews at the new level while it moves; you can upload your own audio (mp3 / wav / m4a, up to 30 MB), watch a real upload progress bar, pick a clip of up to 30 seconds on the waveform, preview it and save it as a sound. Save several and switch at any time; the built-in sounds stay the default, and the two notices choose their sources independently. Audio lives under DSH's storages/deep-ptc-sounds directory, so clearing the browser cache never loses it; the Windows desktop notice plays it from the host with the chosen volume and clip.
+- **Card buttons settle after one press (#48)**: a pressed button settles the card and shows the outcome, so it cannot be pressed again; the keep field is still accepted but ignored, and the model posts a new card when the action is needed again.
+
+## Changes in 2.5.1
+
+- Fixes the live update: with a Deep PTC conversation opened, updating 2.4.4 to 2.5.0 failed to load against modules still in memory and was rolled back. New interfaces now live in new files, and releases are checked against earlier versions. Restart DSH after updating for the new features to take full effect.
+
+## Changes in 2.5.0
+
+- **Sounds and a notice at the bottom right**: one sound when a card waits, one when a task ends, none when you stop it. The Windows desktop app shows a small window, one question at a time with ‹ 2/5 › to switch; answer there or in DSH. Each can be turned off; the notice can appear always, with DSH in the background, or never. Approvals and host questions are announced and answered in DSH. The web version has the sounds.
+- **Cards work in DSH Go (#43)**: what waits for you also appears as a DSH Go native question, answered on either side; metrics, charts, the task brief and answers appear as native tool cards.
+- **Talk to subagents directly (#44)**: their input box is back, and you answer their cards in their conversation; cards from the parent stay filled in. The subagent files what you said as an internal card for the parent, not shown in the chat; your words go first when it has not filed them yet.
+- **A steady composer (#45)**: at 125 % and similar scaling the composer's height is aligned to device pixels, and reply text uses whole-pixel line spacing.
+- **A virtual DSH the model can really use**: it asks for a number of uses and you adjust it on the card. One use runs from opening to closing; restarts and new builds in between are free. What you open in the side panel costs none and is yours to close; only one exists at a time. Approval, start and test turns no longer run into run_code's time limit, and results arrive by themselves. It opens in the right sidebar. A package can be the plugin's directory. New `answer` (questions and approvals that wait there) and `ui` (read, click, type and take screenshots with the machine's Edge or Chrome). Turning deep creative mode on reaches conversations already open.
+- Virtual DSH fixes: `sessions` always failed; a normal stop was recorded as a failure; Windows temporary-file cleanup deleted the sign-in and packages of a running one, which now lives in `.dsh-virtual` in the user's home.
+
+## Changes in 2.4.2
+
+- **Scoped assignments.** The parent can assign a goal, scope and acceptance criteria to a direct continuable subagent with `task_brief assign`. The assignment appears as a read-only card.
+- **Two-way communication during execution.** Parent and child can exchange progress, corrections and decisions with `send_message`. The child handles reversible details and reports material blockers to the parent with a recommendation.
+- **User interaction in the main conversation.** The runtime blocks child-initiated questions, interactive cards and approval requests. The parent makes decisions within its authorization and asks the user in the main chat when needed.
+
+## Changes in 2.4.1
+
+- **A steady side panel**: the Subagents section is always there, one line while empty. Background jobs list only jobs that run longer than 1.5 s, and a finished row stays in place for a few seconds before it leaves; running and finished counts sit in the header, which opens the recently finished jobs. Commands show their first line and the time column keeps its width. The environment switch sizes its buttons by their labels, so PowerShell is no longer cut off.
+- **New built-in skill `ui-visual-design`**: reuse the existing design system, define colour, type, spacing and light/dark variables, set hierarchy, keep layouts from jumping, avoid template looks and self-check before delivery, with a runnable variables and components page.
+
+## Changes in 2.4.0
+
+- **The task brief from filing to archive**: one filing is reviewed item by item in a single card; the next item appears in place, and "Set all the rest as written" confirms the remainder. The confirmed task sits above the composer beside the host plan, as one line with acceptance progress that opens the checkable plan. A finished or abandoned task is recorded in the project cards as a completed task, leaves a foldable receipt in the chat, and empties the brief for the next task.
+- **Project cards**: the view starts with this conversation's task and the workspace's past tasks. Project cards, proposals and task cards share the display and question card shell, coloured by family.
+- **Cards side by side**: display cards posted back to back in a turn with no reply text between them share a row. Pending cards all show at once instead of waiting behind each other.
+
+## Changes in 2.3.4
+
+Each task item and each project proposal has its own question. The model can write the prompt and offer multiple concrete versions in the same card. Submitting a version applies its exact task text or project changes. Choosing Other requests a redraft and fresh approval. When a request has multiple plausible interpretations, the task brief and project tools can ask for a choice or a custom interpretation before drafting. Both reviews can be returned with feedback, and project proposals can be edited inline before approval.
+
+- Approval cards appear in the main conversation: the task brief and project card proposals appear in the chat transcript as soon as they exist, and they settle into read-only records at the same position. Confirmed briefs and approved or rejected proposals stay in the conversation as archived cards.
+
+## Changes in 2.3.0
+
+- **Virtual DSH**: Deep creative mode has its own section in the side panel with a **Virtual DSH** card. One click starts a fresh DSH with the same host version, plugins, skills and settings as yours, and none of your sessions, workspaces or memory. It opens in the right sidebar. The card shows each startup step and can stop it at any time. It signs in with the credentials of the DSH that launched it, copied when it starts and deleted first when it stops. Stopping removes its temporary directory. Leftovers from a crash are swept at the next start.
+- **The model drives it**: in creative mode the `virtual_dsh` tool can start, restart and stop the virtual DSH, and read its status and logs. It can add or remove extra plugins, read and write its `cordis.patch.yml`, and chat with it: send test messages and read back each turn's replies, tool calls and errors. When it first asks to start, the model posts an approval card in the chat with a start count you can change (default 10, max 50). Allowing grants that many starts, and it can start, restart and test within them without asking again; a new card appears when they run out. A side-panel start authorizes the conversation too. Every start shows up in the side panel, whoever started it, so you can stop it there.
+- **Ten built-in skills**: new `windows-wsl`, `dsh-plugin-dev`, `virtual-dsh-testing` and `tool-evaluation`. `dsh-operations` now covers which cards wait for you, approvals, quarantined tools and common mistakes. Skills stay in English; their descriptions on the skill card follow the DSH display language. The figure and source skills check their Python dependencies before running.
+- **A quieter side panel**: empty sections take one line, tool state reads "OK · Reload", and long explanations moved into hover tooltips. Virtual DSH status no longer appears as command rows in the chat.
+
+## Changes in 2.2.0
+
+- Enable Deep creative mode in the side panel for new conversations. Test plugin archives in a separate DSH Web process with its own home and profile.
+- Six on-demand skills cover DSH operations, local web testing, frontend implementation, primary-source research, Office delivery and scientific figures. Four include runnable examples. The figure generator produces an SVG, a statistical summary and a conversation card from the same measurements.
+- Cards appear in the chat transcript during a running turn. Project cards use a runtime snapshot with a 16,000-character budget including omitted titles. Delivery receipts handle mixed client versions, and project setup follows the active question-tool settings.
+
+## Changes in 2.1.0
+
+2.1.0 gives cards a model view: besides what you see, a card reaches the model's context in a precise, token-lean form.
+
+- **Task brief**: the model files the goals, constraints, acceptance criteria, context and open questions in your messages into numbered items (G / C / A / K / O). An item that restates you carries a verbatim quote that the plugin checks against your message; implicit needs are marked inferred. Every clause of a filed message is either filed or marked as carrying no task content, and whatever is left is shown verbatim as unfiled text. Acceptance runs with the work: each item is verified and marked done as soon as its work finishes instead of waiting for the end of the round, and a task you add mid-way brings its acceptance criteria into the same brief rather than the first round owning every check.
+- **Condense after you confirm**: finishing the last review item is the confirmation. Before the next request your filed messages are automatically replaced in the model's context with a stub that points to the brief and keeps unfiled text verbatim. Your messages stay in the chat and the log; the model reads them back with `task_brief source`, and you can restore them in one click. Only you can change items you confirmed.
+- **The brief stays out of the system prompt**: the fixed guidance lives in the system prompt and the brief itself travels as a runtime-context snapshot, appended only when it changes and re-sent by the host after compaction. In a live rerun, each update cost 600–2,600 uncached input tokens instead of about 18,500.
+- **Filing on its own**: an unfiled substantive message earns a reminder (at most two per message); acceptance items are checked one by one before the final answer.
+- **Structured card answers**: answers to question cards and button choices go straight to the model with the card id, question ids, option values and the words you saw. The chat shows one line and the answers stay on the card. Older clients fall back to the plain text reply. Card answers can be quoted in the task brief.
+- **Fix: the model could not see the card tools' arguments**: the parameter schemas of `ask_user`, `ui_card` and `project_cards` used constructs outside the PTC SDK subset, so `run_code` showed them as `unknown` and the model had to probe. They are typed now, with a regression test.
+- `ui_card` results drop presentation fields such as size and tone.
+- Settings → Deep PTC → Cards gains a Task brief switch (on by default); the side panel gains Task brief.
+
+## Changes in 2.0.1
+
+2.0.1 focuses on stability and fills in cards, questions and the panel from user feedback.
+
+- **Conversation cards stay in the history**: each version draws at the turn it appeared in; outstanding decisions stay in the chat transcript until handled, then their records are read-only, and closed cards fold into one line.
+- **Question cards replace the official question tool**: with conversation cards on, the model asks with `ask_user` (single choice, multiple choice, text, optional recommended answers). The current turn waits for your answer and the card keeps the answered result.
+- **Automatic card layout**: without an explicit `size`, narrow cards pair up or sit three in a row and wide cards take the full row.
+- **Project cards are modular prompt constraints**: each card is one self-contained module of a protected system prompt section, with its title, revision and item IDs. Every create, edit, delete and polish reaches the model at once as a steer message, even mid-task. Over the size limit whole later cards are left out and named instead of cutting a card in half.
+- **You decide on polishing**: polish with a subagent or the current conversation, review the result side by side, and adopt or discard it.
+- **Project cards in the side panel**: Edit project cards opens the editor without involving the model; Set up with the model guides you with questions in the main conversation. The editor is found even when the host moves plugin views into its More views menu.
+- **Panel location (#25)**: Settings → Deep PTC → Appearance → Panel location offers Beside conversation or Sidebar. In the sidebar the whole panel is a Deep PTC tab of the right sidebar that the capsule opens; with dsh-better-sidebar it opens as one of its pages and can also go in its bottom workbench.
+- **Sandbox escalations never hang**: a shell escalation returns an `approval-N` handle at once, the approval prompt appears as usual and the command runs once approved; `job_output` reports waiting, running, finished, rejected or withdrawn.
+- **More active progress updates**: a protected prompt section asks the model to say what it will do before its first tool call and then report findings, thoughts and next steps every one or two steps, hypotheses and dead ends included; a silent first step gets a reminder.
+- **Built-in prompts and card constraints are never compacted**: they are system prompt sections read on every request and never enter the history.
+
+## Changes in 2.0.0
+
+Version 2 restores the original 1.9.9 persona and adds proactive cards and progress reminders. Workspace setup remembers guidance, pending proposals and deferral. Independent sources keep separate proposals. Stale proposals require merging and fresh approval. End and restart the panel guide without losing pending proposals. For feature changes the model uses related F records to report new and existing behavior checks together.
+
+## Five basic problems
+
+| # | Problem | What Deep PTC does |
+| --- | --- | --- |
+| 1 | **Working silently without reporting** | Give a brief chat update before each `run_code` call. Two consecutive tool steps without assistant text trigger a reminder at the next step. |
+| 2 | **Guessing instead of asking** | Meaning belongs to the user, facts to the tools: ask one to three questions with options when names, targets, routes, scope or acceptance criteria are unclear; an unfamiliar term is asked about first and researched only when the user does not know it; inspectable facts are looked up. The user's statements outrank the model's prior beliefs: no silent change of approach, every part of a request checked off, nothing unverified reported as verified. |
+| 3 | **Sleeping or becoming unreachable** | Enforced in code: foreground waits move to the background after 30 s; a user message hands the waiting command to the background within about 2 s; foreground sleeps over 5 s are refused; job completion wakes the model. |
+| 4 | **No plan, or an invisible plan** | Plan by estimated size: act silently under 5 minutes; show the plan and start without approval for 5–20 minutes; show it and wait for approval over 20 minutes. Re-plan when the estimate moves up; the user can redirect at any step. |
+| 5 | **Not using the concise context and unlimited-token prompt** | Derive from the live official PTC composition, keep the tool catalog compact and load full schemas on demand, and state that this mode spends its token budget on reads, searches, commands and checks rather than rationing them. The prompt does not change billing or the real token limit. |
+
+## Lead mode: the lead that keeps delegating
+
+A lead agent knows at the start of a task that its job is to hand work out. What it loses is that knowledge: after a compaction the role is gone from the context, the model is left with the task in front of it, and it starts doing the work itself. Background commands it started are forgotten the same way — nothing in the next step's context says a job is stalled or that a teammate has gone quiet.
+
+Lead mode puts an identity layer over the `deep-ptc` preset. One durable projection, `deepPtcLeadState`, folds the objective, the teammate roster, the task board, background jobs and a solo counter into session state that survives compaction, and that state is re-injected as a `【LEAD LEDGER】` user block at every agent pre-step: the five duties (拆解→分发→盯梢→验收→整合), the roster with each teammate's silence duration, the task-board counts and the current streak. Because it is injected mid-turn as well, a compaction in the middle of a turn does not remove it, and the step where a compaction just happened also gets a one-shot system message. For a lead session only, the official preset's `## Delegate deliberately` section is rewritten into `## You are the Team Lead`: a delegate loop, "coordinate before you produce", a four-branch decision tree (gap → integrate / verify / derive new work / deliver), and the red line 「自己做更快」不是理由. Other conversations in the same plugin keep the original text.
+
+| Mechanism | What it does |
+| --- | --- |
+| Identity anchor | The `【LEAD LEDGER】` block at every pre-step, carrying the duties, the roster with silence durations, the board counts, the streak, and - while one runs - the night shift with its remaining minutes and rounds |
+| Persona rewrite | `## Delegate deliberately` becomes `## You are the Team Lead`, in lead sessions only |
+| Solo detection | Two levels. `advise` adds a warning line to the ledger; `strict` denies the call and tells the lead to delegate. Re-issuing the exact same call once is accepted as an override, and past the per-turn cap the ledger says the budget is exhausted |
+| Concurrency cap | `maxConcurrentTeammates` (default 2, 0 off): `spawn_teammate` is refused while that many teammates already run or provision. Teammates already working are untouched |
+| Task-board scope guard | A write whose paths fall inside another owner's `write_scopes` is refused |
+| False-completion guard | `update_goal(complete)` is refused while the board still holds pending or in-progress tasks, or when no `task_get` verification was recorded. A solo session with no roster and no board is exempt |
+| Watchdog | Jobs whose output has not grown for `stallMinutes`, and failed or killed jobs nobody handled, become warning lines in the ledger header and reach the next pre-step |
+
+The solo counter counts real production tool calls, not the PTC transport. In PTC mode every real call arrives as a `run_code` sub-dispatch (`tool/ptc-dispatch-start`) and the `run_code` call itself counts as neutral; coordination calls — `send_message`, `list_agents`, `spawn_teammate`, `todo_write`, the task board — reset the streak to zero. Counting the transport instead would raise the streak by one per step whatever the lead did, make coordination invisible, and let a denial block the lead's whole tool surface.
+
+An idle roll-call fires when the objective is still open and every wake source is empty. With `idleWake` (default on) it also files a one-shot host-schedule delivery to the lead's own session, so the nag lands even while the lead generates no steps; a turn caused by that delivery alone does not reset the idle clock.
+
+To turn it on, set `lead.leadMode` to `strict`. It defaults to `advise`, which only nags. The `lead:` block also holds `maxDirectWrites` (default 5), `maxDirectFiles` (default 3), `maxOverridesPerTurn` (default 3), `maxConcurrentTeammates` (default 2), `idleNudgeMinutes` (default 2), `stallMinutes` (default 5), `falseCompletionGuard` (default on) and `idleWake` (default on). The same controls appear on the plugin's settings page and on the plugin's panel for a lead conversation.
+
+The layer has limits worth stating. It acts only on a lead session of the `deep-ptc` preset; a conversation outside that preset gets nothing. In `advise` mode it is advisory — the ledger line is written and the call runs. And it cannot stop a model that ignores a denial reason and keeps retrying: the second identical attempt is treated as an explicit override, so a lead that insists eventually gets its way.
+
+The counting rule was checked against a real recorded session: replaying its 4,526 lines through the fold gave 393 dispatches, 178 of them production work and 34 coordination, for a final streak of 49 rather than the 486 the old transport-based rule reported. The unit tests pin the rules that replay exposed.
+
+## Night shift: it keeps working after the user goes to bed
+
+Deep sleep mode already lets a conversation run for many rounds, but it needs a human to answer a question batch and then click start on a confirmation card, so nobody can leave it running overnight. The night shift removes both of those: the user says 开跑夜班 in the conversation with a checklist, the lead calls `deep_night action=start`, and from then on the host's own goal-round driver keeps starting turns.
+
+| Piece | What it does |
+| --- | --- |
+| The gate | start is refused unless the user spoke in this turn (`user/message` with `source.kind === 'user'`). A goal round starts from `source.kind === 'goal'`, so a shift can never extend itself |
+| The checklist | start requires an objective and a non-empty checklist; `deep_night action=check done=cN` ticks an item, and the closing report counts ticks |
+| The contract | While a shift runs the system prompt says: do not ask, do not wait for confirmation, decide and record with `action=note`, leave verifiable output every round, start from the first unfinished item |
+| The budgets | Wall clock (default 8 hours), goal rounds (default 60), three consecutive rounds with no production call, the same error three times — checked on every pre-step, never on the model's judgement |
+| The stop | Hitting a budget pauses the goal, writes the closing report, delivers it to the conversation and tells the model to report it and wait |
+| The anchor | While a shift runs, the `【LEAD LEDGER】` block carries one more line - 夜班：进行中，剩 N 分钟、第 X/Y 轮，清单 D/T - so a compaction mid-shift cannot leave a model that no longer knows it may not ask questions |
+
+The closing report names how long and how many rounds it ran, why it stopped, which items landed and which did not, what was decided on the user's behalf, and which errors remain. Nothing about the shift is time-of-day based: it starts when asked and stops when a budget runs out, so an afternoon shift and an overnight one behave the same way.
+
+## Built for “everything is a plugin”
+
+### 1. Dynamic preset and tool loading
+
+Read the running host's official PTC declaration and inherit its rows as they are; only the persona, execution group, reachability guard, job wrapper and question wrapper are replaced. Rebuild only when the declaration or settings change, checked when settings change and once before each Deep PTC conversation is created or resumed, with no polling timer; fall back to the bundled snapshot with a warning if it cannot be loaded, parsed or derived. An official upgrade can add tools without a release of this preset; existing sessions are not forcibly switched.
+
+### 2. Flexible creative-mode tools
+
+Enable Deep creative mode from the side panel for new sessions to access the official creative tools and developer resources. Test candidate packages in a virtual DSH that copies your environment, as described below.
+
+### 3. dsh-go screen-control adaptation
+
+Screen-control tools stay in the initial PTC SDK, are not moved on demand, and are not quarantined on failure. Recognition uses the tool's own `resident` mark, `dsh-go/view`, its name or its provider mark. Deep PTC does not claim dsh-go's slots or replace its settings form; if the tool-state projection fails, that control stays empty without tearing down the composer or screen-control UI.
+
+### 4. Wider execution environments
+
+WSL Bash, PowerShell (including discovered 5.1 and 7 executables), Zsh and native Bash are supported. The choice applies to this preset only and does not change the global shell; sandbox, approval and process management stay official. WSL currently requires the host-authorized `danger-full-access` mode.
+
+### 5. External plugin tools and workflows
+
+This is the core interface: external plugins publish tools under their own contract; Deep PTC discovers them, loads them on demand, quarantines failures per conversation and falls back to official PTC. Extensions must support the installed host and publish into the `deep-ptc` scope; Deep PTC does not depend on any specific plugin or replace the executor.
+
+Third-party plugins that query `composedPreset` share the same compatibility rules. The tested dsh-ops package recognises only `minimal/standard/ptc/cordis`, so its query receives `ptc` in a session that DSH mounts as `deep-ptc`. Quarantine applies only to tools attributed to external providers.
+
+### 6. Leaner skill and tool loading
+
+The transcript includes a collapsible skill context card that lists only the skills still loaded and not closed, so the user decides what stays for the next turn.
+
+Search summaries first, then load full schemas: six entries per page by default (maximum eight), up to six schemas within a 16 KB budget per load, and up to twelve recent selections. Quarantine persists with the conversation: clear unavailability blocks immediately; temporary failures need three in a row and a success clears the count; wrong arguments, denial and normal business failures are not tool failures; one reset clears only the current conversation. Skills load in two stages: discovery reads metadata and invocation permission only; the official `skill` tool loads the body.
+
+Install the plugin, choose an environment under **Settings → Deep PTC**, and select **Deep PTC Mode** for a new conversation.
+
+## Skill context card (1.8.5)
+
+A collapsible card in the chat transcript lists only the skills that are **still in context and not closed** — not the whole skill catalog. Each row shows the name, description and a switch, on by default; the card also offers **Keep all / Close all** and says how many skills leave after the next message. More than four rows fold behind “Show all”. Only the latest turn shows the card.
+
+- A switch changes the next turn only. It is fixed when you send the next message and applied before the first model step of that turn.
+- A kept skill stays in context without a reload; a closed skill has its tool-result body replaced with a short marker, while the durable log and human transcript keep the original text.
+- A closed skill disappears from later cards until the model loads it again.
+- If a new task really needs it, the model calls `skill` again and the card lists it immediately.
+- The state is registered at the plugin root, so an existing Deep PTC session also rebuilds it from history after an upgrade; no new session is required.
+- The card tracks skills loaded directly through the official `skill` tool and skills loaded by a PTC inner call inside `run_code`. The latter usually reach the program rather than the model context, so closing one only removes it from the card, not from program output. `/name` injections are not covered yet.
+- A switch leaves no command row in the conversation (the session log still records it); only a failed switch shows a short error line in place.
+
+## Conversation cards (1.9.9)
+
+The model posts cards in the chat transcript with the `ui_card` tool. Cards are **composed**, not picked from fixed templates: a header (title, subtitle, icon, state tone), up to 6 blocks, a note and up to 4 buttons. Any combination is valid, so the model can create a new card for any situation.
+
+- **Display blocks**: `stats` tiles, `rows`, `progress`, `bars`, `line` (with a hover tooltip), `donut`, `steps` (checklist or timeline), `table`, `tags`, `text`, `callout`.
+- **Interactive blocks**: `choice` (single or multiple, with a preselected recommendation) and `field` (time, date or number).
+- **Layout**: cards form a grid, two side by side or three in a row, stacking in narrow windows. Display cards posted back to back in a turn with no reply text between them form one group and pair automatically; a half holds 4 stat tiles, 6 rows or 280 characters, while tables and long charts take the full width. `size` (full / half / third) sets a width explicitly. A card shown again keeps only its newest version in the group.
+- **Buttons**: `run` really runs on the host (deletes scheduled tasks, or runs one command in **your selected execution environment**); `reply` sends the user's choice to the model as their next message; a button can do both. Every button settles the card and shows the outcome, so a pressed button cannot be pressed again; when the action is needed again, the model posts a new card (`keep` is deprecated and ignored).
+- **Safety**: `{name}` placeholders in a command are filled only from times, dates, numbers and option values the card declared, so free text never reaches a shell; the server validates them again. Destructive buttons use the `danger` style.
+- **Model view**: answers and button choices reach the model as `[Card answer: id «title»]` followed by `question id = value «the words you saw»`; tool results carry no presentation fields such as size or tone.
+- **Design**: display, question, task and project cards share one shell (icon, kicker, title, status pill, footer), coloured by family: blue questions, green tasks, orange project cards. It follows the host's light and dark themes; the chart palette is validated for colour-vision deficiency and every value is printed, so colour never carries meaning alone. Interactive cards appear as soon as they are requested and all pending ones can be answered at once.
+
+Three card skills cover the interface (`deep-ptc-cards`), development templates (`deep-ptc-card-examples`), and project settings and proposals (`deep-ptc-project-cards`).
+
+Deep PTC sessions add eleven on-demand skills: DSH operations, local web testing, frontend design, interface visual design, primary-source research, Office delivery, scientific figures, Windows and WSL, DSH plugin development, virtual DSH testing and tool evaluation. Frontend design, visual design, primary-source research, Office delivery and scientific figures include a working HTML form, a light/dark variables and components page, a source passage locator, an Excel/Word report generator, and a measurement-to-SVG and card generator. The skill loader supplies the directory containing their examples.
+
+## Project cards (1.9.9)
+
+The project's standing rules and records, kept in `PROJECT-CARDS.md` at the workspace root. Like AGENTS.md it lives in the workspace, and other AI tools read it as plain documentation. Each DSH workspace uses its own file at its root: a nested workspace neither inherits its parent's cards nor writes into them; only a host without a workspace registry searches upward.
+
+- **Current file on each request**. The system prompt includes the current `PROJECT-CARDS.md` for DSH conversations in the workspace. User-approved settings take precedence among project documents. Earlier copies quoted in the conversation are historical. The project-card interface is read-only in other modes.
+- **Four kinds**:
+  - **Setting cards** (R ids) are yours, grouped as stack and environment, code conventions, constraints, workflow, product and other. The model can only propose changes, which take effect once you approve them.
+  - **Implemented features** (F): the model records verified behavior, its entry point and relevant checks. Before changing related code, it reads these entries and retests existing behavior affected by the change. Users can question records for the model to verify and correct.
+  - **User requirements** (Q ids) record the lasting requirements you have stated, with their status (active / done / superseded). The model checks new requests against them and asks you first when they conflict.
+  - **Completed tasks** (T ids) are recorded automatically when a task brief is completed or given up, with its title, a one-line outcome and the date. They are shared by the workspace, the newest 1000 are kept, and the model reads the newest 100.
+- **The Project cards view** sits next to Chat / Trajectory / Stats in Deep PTC sessions. It opens with this conversation's task and the workspace's past tasks. You can browse cards by group, edit and submit them, or tick a box to have the model polish your edit first (it comes back as a proposal for you to approve). You can also browse history and roll back, approve or reject proposals, and question the model's records. Each submit, approval and rollback sends the model a message.
+- **Getting started**: when project cards are enabled and a project has no setting cards, the model should initiate setup in its first visible reply with a specific question or grounded draft. Setup started in chat offers approval in that chat. Starting setup in the Project cards panel opens the main chat. Proposals from an existing setup guide also appear there. A reply steers its current task.
+- **Edit protection**. Submit, delete and rollback check the file version from when the edit began. On a conflict, the editor keeps the draft and offers to merge it with the current content. Writes preserve Markdown outside the managed lines. History and proposals live in `$DSH_HOME/storages/deep-ptc-project-cards.json`.
+- Under **Settings → Deep PTC → Cards** you can switch off conversation cards and project cards separately (both on by default).
+
+## Task brief (2.1.0, full life cycle since 2.4.0)
+
+People write the way they talk: goals, limits, background and pleasantries in one message, spread over several turns. The task brief files them into one conversation card: you see a clear card, the model reads clean, numbered context.
+
+- **Five sections**: goals G, constraints C, acceptance A, context K, open questions O. One fact per item, in your language, each fact once.
+- **Sources**: an item that restates you carries your words as a quote, checked against your message or card answer; a made-up quote is refused. Implicit needs the model infers are marked inferred and checked with you before it relies on them.
+- **Coverage**: each message is checked clause by clause. Text neither quoted by an item nor marked as carrying no task content shows on the card as unfiled text and goes back to the model to file.
+- **Item by item**: one filing is asked in a single chat card: set as written, leave out, or Other to send it back for a redraft. The next item appears in place, and "Set all the rest as written" confirms the remainder. The settled review folds to one line. The model cannot reword or drop items you confirmed.
+- **In progress**: the confirmed task sits above the composer beside the host plan, as one line with acceptance progress that opens the plan. Tick goals and acceptance items, edit, remove or add items there.
+- **Complete and archive**: the model calls `task_brief complete` after checking every acceptance item, or you press Complete and archive / Give up task. The task is recorded in the project cards as a completed task, a foldable receipt stays in the chat, and the brief empties for the next task. Archiving is not deleting: the items stay in the receipt and the session log.
+- **Condensing**: when a review closes, its filed messages are automatically replaced in the model's context with a stub listing their items and repeating unfiled text verbatim; nothing condenses while the review is still open. Cards created before this change still show Confirm and condense. The original event is kept and the chat is unchanged; Restore original undoes it. Condensing recomputes the prefix cache after that message once, so it pays most for long messages condensed early.
+- **What the model reads** (a context snapshot appended when it changes):
+
+  ```
+  # Task brief (rev 4) — this conversation's current brief; it replaces earlier task brief snapshots
+  Constraints
+  - C2 [user m8] 周日晚上必须回到上海
+  - C3 [inferred] 1500 按两人合计
+  Acceptance — check each before your final answer; mark finished ones done
+  - A1 [confirmed] 给一张按时间排好的表格
+  ```
+
+- Switch it off under Settings → Deep PTC → Cards.
+
+## Panel, settings page and visual effects
+
+The Deep PTC mode label, settings, and conversation UI switch between Chinese and English with DSH **Settings → General → Language**. Every entry point uses an official DSH extension point; the plugin changes no host layout and registers no keyboard shortcuts.
+
+- **Settings → Deep PTC**: execution environment and shell; under Cards, the conversation cards, project cards and task brief switches; Skills, which lists every skill from this plugin and from DSH with a per-skill model-visibility switch; under Appearance, the visual effects switch and the capsule position (the effects switch lives only here, not in the side panel); copyable diagnostics to attach to interface bug reports.
+- **Skill management**: Settings → Deep PTC → Skills lists every skill this plugin and DSH can load, labelled by source (plugin, DSH, project, user). Turning off "model visible" removes the skill from the model's catalog and makes the skill tool refuse it by name; typing /skill-name in a message still loads it explicitly. Instructions already in context stay until the task card's release action removes them. The list lives per profile under $DSH_HOME/storages/deep-ptc-skills/.
+- **The Deep PTC panel beside the conversation** is open by default when there is room. It follows the conversation width and hides under a fullscreen native sidebar. On narrow screens the bottom capsule expands it.
+  - **Execution environment**: WSL, PowerShell, native Bash or Zsh, for newly created Deep PTC sessions.
+  - **Deep creative mode**: the switch, and the Virtual DSH card with its status, startup steps and Start / Open in sidebar / Stop.
+  - **Compact by default**: an empty section takes one line, and explanations are hover tooltips.
+  - **Order**: hover a section and drag the handle at its top left to reorder the environment, Deep creative mode, project cards, subagents, jobs, output files, SSH and tool state (or focus the handle and press ↑ ↓); the order is kept per browser.
+  - **Subagents**: the state indicator and name on the left, with duration at the right of the same row; a row opens that subagent's chat in the official right sidebar.
+  - **Background jobs**: six positions, up to five active jobs first and up to three finished jobs; overflow folds into one expandable row.
+  - **Output files**: files this conversation wrote or delivered, newest first; click to open the file in DSH's native preview. Three positions are available, with overflow folded into one of them. The rule matches DSH's own deliverables card and also counts files written from `run_code`.
+  - **SSH connections**: hosts this conversation reached, with their outcome, and the host aliases in `~/.ssh/config`.
+  - **Tool state**: "OK" with a Reload link in its header (it reloads all tool states), and the failed external tools when there are any.
+- **The capsule** shows the environment, subagent count and tool notices, and toggles the independent side panel. Its position is a setting (Settings → Deep PTC → Appearance): auto, below the composer, in the composer toolbar, or hidden. Auto uses the toolbar beside dsh-claude-style so a one-row composer stays one row. When hidden, open the panel from the Deep PTC tab on the right sidebar.
+- **Panel location**: choose Beside conversation or Sidebar under Settings → Deep PTC → Appearance. In Sidebar mode the whole panel lives in the Deep PTC tab of the right sidebar and the capsule opens it; with dsh-better-sidebar installed it opens as one of its pages and can also go in its bottom workbench.
+- **Panel width**: drag the panel's left edge, or focus it and use the arrow keys (Shift for larger steps) or Home/End; a double click restores 280px. The width is remembered, from 240 to 640px, and a docked panel leaves at least 540px for the conversation.
+
+Visual effects apply **only while the conversation on screen is a Deep PTC session**, and only on the composer, send button, message bubbles, reply typography and session rows. They never rewrite the host's colour tokens or fonts, so switching conversations does not restyle the whole page: a hairline on the focused composer, a blue gradient send button, soft blue user bubbles, pointer spotlight, click ripple, a magnetic send button; while running, a glowing composer, a send-button ring and sparks rising in the chat transcript.
+
+- Light rendering: effect styles target DSH's own stable attributes instead of measuring elements every frame; looping animations change only opacity or transforms; the spark canvas covers only the area around the composer at no more than 1.5 device pixels per CSS pixel and stops drawing when nothing moves or the window is hidden.
+- With an appearance plugin such as dsh-claude-style or dsh-refined-ui installed, effects start off; turning them on keeps your choice. The standalone dsh-refined-ui is never drawn twice.
+- Everything honours reduced motion.
+
+## SSH
+
+The panel can copy a general SSH check command or DSH Go connection details. Normal SSH, SCP, SFTP and forwarding work uses OpenSSH. DSH Go can start managed `dsh web` on a POSIX remote host, or attach to an existing service on Windows. Use the actual service port and configure authentication in the client. Copying these details prepares information.
+
+DSH allows a blank session to select another preset before its first turn starts. It locks that choice once a turn has started. Deep PTC command gates follow the host's current selection, which is also used by the UI.
+
+Deep PTC reaches external hosts through the local OpenSSH client in the selected environment's shell; it adds no transport of its own. The model is told where the client is, which host aliases `~/.ssh/config` defines (names, addresses, users and ports only, never keys), and how to use them: always non-interactive (`BatchMode=yes`, a connect timeout), no interactive remote shell, never waiting for a password or host-key prompt; on an authentication failure it stops and tells you instead of trying other credentials or disabling host-key checking; long remote work runs as a background job. In WSL, SSH runs inside the distribution with its own `~/.ssh`.
+
+## 1.7.2: lightweight, on-demand tool orchestration
+
+One tool/skill directory, `deep_ptc_tools`, coordinates discovery. Task operations still belong to external providers and the current official PTC tools.
+
+- **Search summaries, then load definitions.** Local metadata search prefers external tools, then returns official candidates when no extension matches. Pages default to six entries (maximum eight); disclose up to six complete schemas within a 16 KB budget per load. Official tools stay available; up to twelve recent extension selections enter the host-generated PTC SDK on demand.
+- **Quarantine what is actually broken.** A tool that is clearly unavailable (a missing module or API, or a declared unavailable state) is quarantined at once; temporary and unexplained failures need three in a row, and a success clears the count. Wrong arguments or paths, denial, cancellation and normal results describing their own subject (such as a failed build) are not tool failures. Official tools are never quarantined, including those in the profile's root composition (such as `lsp` and `terminal_*`). After quarantine, execution is blocked in code and state persists with the session. Agent recreation, conversation restore and provider reload do not lift quarantine. Capture provenance and reset generation before dispatch; late pre-reset results cannot contaminate the new state. Empty results, normal pagination and ordinary nonzero command exits are not failures either.
+- **Finish the task; do not diagnose failed providers.** Correct wrong input and retry a temporary failure at most twice. Once a tool is quarantined, move promptly to a working equivalent or official fallback, with no probing, retrying or root-cause investigation. Read back only the task state necessary to avoid duplicate effects after a potentially partial mutation.
+- **Brief completion reporting.** The model lists failed tools and declared provider names at completion. The runtime also projects an expandable compatibility notice after a turn ends. Unknown ownership is reported as unknown, never inferred from a tool name.
+- **One-click reload.** “Reload all tool states” clears quarantine and on-demand selections for the current conversation without a model call or stopping running jobs. The user slash command `/deep-ptc-reset-tools` provides the same action. The tool state and this command are registered at the plugin root, like the skill card, so they work in an idle conversation too.
+- **Two-stage skill use.** Search the host's resolved, model-invocable skill metadata, then load the exact name with the official `skill` tool and follow its full instructions. Reuse instructions already in context. Discovery never reads skill bodies.
+
+```js
+// Inside the official run_code tool; discovery itself never executes a found task tool.
+const matches = await tools.deep_ptc_tools({ action: 'search', query: 'search files' });
+const loaded = await tools.deep_ptc_tools({ action: 'load', names: ['actual_tool_name'] });
+const skills = await tools.deep_ptc_tools({ action: 'skills', query: 'build test' });
+// Next use each actual tool schema, or the official skill loader for a selected skill.
+```
+
+Set `compactToolCatalog: false` under `deep-ptc-settings` to retain the full host SDK while keeping quarantine and reset. `toolCompatibility: false` disables the entire new layer. Optional `toolPreferences` still guide choices between existing tools.
+
+Compaction only changes an untouched SDK section generated by the installed official renderer. Provider-owned/custom SDKs keep their own loaders. Extensions must support the host and publish into `deep-ptc`; this layer does not override hidden tools, authorization or an unloaded whole executor. Actual OPS/online-model end-to-end integration has not been performed.
+
+
+
+## Enforced reachability: no sleeping, always interruptible
+
+From 1.5.0, "don't sleep or wait" is enforced by plugin code, not just requested in the prompt:
+
+| Situation | What the code does |
+| --- | --- |
+| A foreground command runs long | After **30 s** (configurable, 5–600) it moves to a background job and keeps running; a larger requested `timeoutMs` is capped |
+| You send a message while a command runs | The foreground wait ends within about 2 s, the command continues in the background, and the model reads your message; job completion still wakes it |
+| `job_output` waits on a job | Capped at 30 s, ends early when you send a message, and waiting again while your message is unread is refused |
+| The model writes `sleep 60`, `Start-Sleep 30` or `timeout /t 20` | Foreground pauses over 5 s are refused (`run_in_background` commands are exempt); short readiness loops such as `sleep 1` still work |
+| `setTimeout`, `setInterval` or `time.sleep` in a `run_code` program | Known waits over 5 s are refused; unresolved durations pass through; polling one running job more than 3 times in one program is refused |
+| `ask_user_question` | Replaced by immediate `ask_user` question cards while conversation cards are on (the current turn waits for your answer); with cards off it runs in timed mode: 120 s by default, at most 300 s, `-1` refused. An unanswered question becomes pending and your later answer arrives as a message; typing a reply instead of using the card ends the wait at once |
+
+These rules apply only to Deep PTC sessions. They rely on the desktop "busy Enter" setting being **steer**; with **queue**, messages wait for the whole turn to end.
+
+```yaml
+- id: deep-ptc-settings
+  config:
+    foregroundSeconds: 30   # foreground wait cap in seconds, 5-600
+```
+
+## Choose an execution environment
+
+Open **Settings → Deep PTC**, choose an environment, save, and create a new **Deep PTC Mode** session.
+
+| Selection | Host | Executor / tool |
+| --- | --- | --- |
+| Automatic | Windows / macOS / Linux | PowerShell on Windows, Zsh on macOS, Bash on Linux |
+| WSL Bash | Windows | Explicit `wsl.exe ... --exec bash -lc`, tool `bash` |
+| PowerShell | Windows | Official native PowerShell executor, tool `pwsh` |
+| Native Bash | Windows | An absolute path to `bash.exe`, such as the Niubash binary bundled with `dsh-ops` |
+| Zsh | macOS / Linux | `/bin/zsh -lc` on macOS; installed `zsh` on Linux; tool `zsh` |
+| Native Bash | macOS / Linux | Official Bash executor, tool `bash` |
+
+Unsupported choices are disabled according to the Host, not the browser OS, and rejected by the Host schema. Leave the WSL distribution blank for the Windows default or enter an installed name such as `Ubuntu`. Zsh must be installed when selected on Linux.
+
+The selection changes the real executor, tool contract and environment instructions. Executors live in a preset-local `shell` realm, independent of the global shell and other presets. Settings register a new preset revision for new sessions. Existing sessions and background jobs retain their revision: create a new session to change environment safely.
+
+WSL source uses Linux/POSIX syntax, while file tools and `workdir` use Windows host paths. Distribution, cwd and source are distinct argv entries passed through `wsl.exe --cd`; no surrounding shell string is assembled. Login-shell configuration in the selected distribution controls Linux PATH and proxy setup. Windows environment variables are not all automatically exported into Linux.
+
+### Sandbox behavior
+
+Native PowerShell and the macOS/Linux shells use Harness sandbox, approval and process management. On Windows, WSL and native Bash require execution already authorized as `danger-full-access`. Choose PowerShell for confined Windows work.
+
+PowerShell, macOS/Linux Bash and Zsh can use a discovered executable. On Windows, native Bash accepts an absolute path to `bash.exe`, such as `<profile>/node_modules/dsh-ops/runtime/win32-x64/niubash/winuxcmd/bin/bash.exe`. If that path is unavailable, new sessions keep the official shell.
+
+
+### The selection holds on every execution path (1.9.9)
+
+- Card buttons use the shell tool, working directory, sandbox and approval policy of the current session. Confined WSL calls are refused. After a 30-second foreground wait, the host may return a managed background job ID.
+- Safe mode used to fall back to the whole official composition, which is PowerShell on Windows. It now keeps the selected WSL/Bash/Zsh unless the failure is in the execution rows themselves.
+- The WSL instructions now say to work with Linux tools inside WSL by default and to call powershell.exe through interop only for steps that genuinely need Windows (GUI, registry, Windows-only programs), saying so when it does.
+
+### Configure a tool replacement for the preset (#23)
+
+In the existing `deep-ptc-settings` configuration, specify a tool name and optionally its preset row and replacement. For example, install a plugin that provides `pwsh_safe`, then configure the preset:
+
+```yaml
+- id: deep-ptc-settings
+  config:
+    toolOverrides:
+      - tool: pwsh
+        row: tool-pwsh
+        replacement: pwsh_safe
+```
+
+The rule is scoped to Deep PTC. `tool` hides the inherited tool of that name. `row` disables the entire named preset row, including any other tools it registers. `replacement` is optional. If its provider has yet to load, the model is told that the replacement is unavailable for that request. Calls use the replacement’s own schema and permission policy.
+
+Existing `disabledShellTools: ['pwsh']` configurations keep working. A card command reports an error when its session’s shell is disabled. A reply button can send the decision to the model, which can then use an installed replacement. New sessions use the updated preset settings.
+
+## Deep creative mode and isolated plugin previews
+
+Enable **Deep creative mode** in its own section of the side panel and open a new Deep PTC conversation. The setting belongs to the profile. Existing conversations retain their preset generation. The mode discovers the host’s creative tools and development skills, including Cordis Inspect where available.
+
+Develop in a checkout separate from the active plugin installation, build the candidate and run `npm pack`.
+
+**Virtual DSH.** The Virtual DSH card in the side panel starts a fresh DSH Web instance with the same host version as the desktop app (it uses the CLI the desktop app ships), the same plugins, skills, agent presets and settings, and none of your sessions, workspaces, memory or `AGENTS.md`. It signs in with the credentials of the DSH that launched it: they are copied at start and deleted first at stop, and no account is ever bundled with the plugin. Only one runs at a time; it opens in the right sidebar, and stopping it removes its directory. A crash leaves a directory that the next start sweeps.
+
+**The `virtual_dsh` tool** (creative mode) lets the model drive it: `start` (optionally with `package`, the built `.tgz`), `status`, `restart`, `stop`, `logs`, `add_plugin` / `remove_plugin` / `list_plugins` for extra plugins (a `.tgz`, a directory or an npm name), `read_config` / `write_config` for its `cordis.patch.yml`, and `chat` / `transcript` / `sessions` / `cancel` to hold test conversations in it and read back replies, tool calls and errors. The first action that starts, changes or talks to it posts an approval card in the chat: the model proposes a start count, you can change it, and allowing grants that many starts for the conversation; inside the count it does not ask again, and it posts a new card when the count runs out. A side-panel start authorizes the conversation too. Changes restart it on the same port, so an open sidebar tab keeps working. The `deep-ptc-virtual-dsh-testing` skill describes the testing procedure.
+
+Without the tool, the same launcher runs as a managed shell job: `node "<plugin directory>/lib/preview.mjs" --package "<absolute path to the built .tgz>"`, with `--cli <path>` for a specific DSH CLI and `--no-credentials` to start signed out. The creative prompt supplies the launcher and CLI paths. Desktop-only APIs need desktop verification.
+
+## dsh-go and other external tools
+
+Deep PTC can use other plugins within the same task: **DrawAI** reads, edits and exports diagrams; **guizang-design** supplies page, slide, social-card and writing skills; **Agentero** supplies paper and note tools; **dsh-ops** recognizes the preset for its execution environments; and **DSH Go** receives screen-tool availability and SSH connection assistance. **dsh-context** can read skills from the current Agent's service for context inspection.
+
+Version 1.9.2 prevents repeated stale-revision rejections from quarantining a working editor. Twenty-six actual DrawAI, guizang-design and Agentero host tools passed isolated interface checks; DrawAI file editing and SVG export also passed. Design generation, the paper CLI, phone connections and video rendering have their own dependencies and verification limits. See the [plugin workflow details](COMPATIBILITY.md).
+
+External plugins are discovered from what they actually register. Tools and workflows are chosen by capability first. Official PTC tools stay available and are the fallback when a third-party tool fails. No external plugin, including dsh-go, is a dependency of this package.
+
+**dsh-go** (the phone app and its screen-control surface) stays usable inside a Deep PTC session:
+
+- Screen-control tools remain in the initial PTC SDK. They are not folded into the on-demand catalog and they are not quarantined after a failure. A tool qualifies when it sets `resident` (or `deepPtc.resident`), when its presentation carries the `dsh-go/view` key, when its name is `intent`, `collect`, `tap_xy`, or starts with `screen_`, or when its provider is marked as dsh-go, screen control, computer use, or phone control. Any other plugin can use the same `resident` flag. Ordinary extensions stay on demand.
+- Deep PTC does not declare dsh-go's own slots and does not replace its settings. Those forms still come from the Cordis schema, so the app renders them itself.
+- The panel reads its own state first. If a projection is missing or the session belongs to another preset, that part is left out; a failure in the panel leaves the conversation, the input row and the screen-control chrome in place.
+
+Phone screen control was not clicked on a device for this release. The guarantee above is the SDK membership, the quarantine rule, and the composer failure path.
+
+## 1.8.0: session-scoped preset identity
+
+External plugins often use the preset ID to enable capabilities. The adapter runs only for sessions using Deep PTC. DSH mounts `deep-ptc` and records that preset ID on the session. A plugin such as dsh-ops that relies on official preset IDs receives `ptc` when it queries `composedPreset`.
+
+- **Layer 1 (native)**: an external plugin that does not limit preset names receives `deep-ptc` and works as-is; a plugin that explicitly declares support for `deep-ptc` also receives the native id.
+- **Layer 2 (compatibility alias)** returns `ptc` by default when the caller's gate requires an official preset ID. The alias applies to that query.
+- Host calls that must stay exact (subagent child headers, scheduled session creation, the registry itself) always receive `deep-ptc`, so inheritance and scheduling are unaffected.
+- A normal PTC session already returns `ptc`; every other preset is returned unchanged. The official PTC preset is not replaced, and DSH is not modified.
+- Creative mode and the plugin lab: loading reads the host roster and documents only, never `composedPreset`. A creative row mounted into a Deep PTC session that accepts only `cordis` gets `cordis`; a normal creative session is unchanged.
+- `composedPreset` returns one ID per call. The adapter selects a layer from the caller's package or explicit settings before returning. The host exposes no callback for the caller's validation result. The settings are `presetCompat`, `presetFallback` and `presetSupport`.
+
+Limitation: this wraps the host's `agentPresets.composedPreset` instance and depends on its internal signature, so re-check after a DSH upgrade. The per-package probe is heuristic; dynamically assembled ids may not be recognised.
+
+## Working contract
+
+- Spend the budget on the work: the persona grants an unlimited token budget in this mode, so it does not skip reads, searches, commands or checks to save tokens. Guardrails forbid padding, and compaction, pruning and subagents keep each request inside its finite context window.
+- Stay reachable while work runs: no sleeps, busy-polls or long foreground calls. Long commands run as background jobs while the model continues short steps and checks progress without blocking; with nothing left to do it states what is running and ends the turn. Job completion wakes it, and user messages are handled immediately.
+- Plan by expected size: five minutes or less, plan internally and act; five to twenty minutes, show the plan and start without approval; more than twenty minutes, show the plan and wait for approval. Re-plan when the estimate moves up a band. Explicit plan mode always wins.
+- Ask instead of guessing intent: meaning belongs to the user, facts to the tools. Unfamiliar names, competing targets or routes, authoritative sources, expected process, acceptance criteria and scope are asked about rather than guessed or searched for; inspectable facts are looked up. One to three questions with options, recommended first; the user's answer wins.
+- Work visibly: one sentence before each `run_code`, longer updates at milestones, never more than two or three silent tool calls.
+- Verify changed behavior and stop when criteria are met; delegate only genuinely independent work and collect results through the actual tool's channel.
+
+A prompt changes the model's working tendency, not the real token limit or billing, and compliance is not guaranteed. The setting that actually controls thinking depth is the model's `reasoningEffort`.
+
+## Install or upgrade
+
+Requires Node `>=24` and DSH `>=0.2.2-rc.1`. The installer rejects the current package on DSH `0.2.1-rc.5` based on its manifest. macOS/Zsh checks cover configuration, argv and tool mounting.
+
+```js
+plugin_manager({ action: "install_bundle", target: "github:eternalfight/dsh-deep-ptc-lead" })
+// Or from a local checkout or archive:
+plugin_manager({ action: "install_bundle", target: "C:\\path\\to\\dsh-deep-ptc-lead" })
+// Or target: "C:\\path\\to\\dsh-deep-ptc-lead-1.12.0.tgz"
+```
+
+The repository locator installs what was actually pushed to `https://github.com/eternalfight/dsh-deep-ptc-lead`, tag `v1.12.0`; a local upgrade does not publish to GitHub or npm.
+
+This fork is not on npm: the name `dsh-deep-ptc-mode` on npm belongs to upstream and already carries its own 2.6.5, and `dsh-deep-ptc-lead` has not been published yet. Use the repository locator, a local checkout or the `.tgz` from `npm pack` until a release is published under its own name.
+
+Uninstall the older `dsh-deep-ptc-mode` bundle from the same profile first. Both declare the preset id `deep-ptc` and the settings row `deep-ptc-settings`, so keeping both installed mounts two rows with the same name.
+
+Installing the same bundle updates it. Upgrading from the persona-only release requires a Host plugin reload; reopen the app if the settings card has not appeared. Installation does not change the default mode for unrelated new sessions.
+
+Settings persist through the active profile's Cordis patch:
+
+```yaml
+- id: deep-ptc-settings
+  config:
+    environment: auto       # auto | wsl | powershell | zsh | bash
+    wslDistribution: ''      # blank uses the Windows default
+    shellExecutable: ''      # blank keeps the official lookup
+```
+
+`pluginLab` defaults to false and can be changed from the side panel.
+
+Prefer the UI, which uses revisioned, atomic Host form writes.
+
+## Mode isolation
+
+Runtime features serve sessions currently selected as `deep-ptc`. The preset mounts its tool directory, tool state and execution environment. The skill projection starts from the creation header and folds valid host `agent-preset/selected` events. Commands, `agent/pre-step` and the client panel check the current selection. Other modes keep empty skill state, and a missing creation header starts inactive.
+
+## Compatibility and development
+
+Deep PTC is composed at load time from the PTC preset the installed Harness declares (`@deepseek-ai/dsh-web-app/presets/ptc.patch.yml`). Every official row is inherited as-is; Deep PTC replaces only its persona text, swaps the two platform-switched shell tools for one isolated execution group, adds the reachability guard, and wraps the official job and question tools. The wrappers and the execution group never name an official module themselves: they load the module the official row names (and the shell executors the base deployment declares in `@deepseek-ai/dsh-base/cordis.patch.yml`), with the official options. An official PTC change therefore reaches this mode without a plugin release, and a removed or renamed upstream module cannot leave a stale row behind. When the chosen execution environment cannot be mapped onto the official rows, those rows are kept and the change is logged. If the declaration cannot be resolved, read or parsed, the bundled `lib/preset.json` snapshot is used as a fallback and the fallback is logged.
+
+Because the declarations are resolved through the host runtime, every host package the plugin imports statically is declared in `peerDependencies` — including `@deepseek-ai/dsh-web-app`. The host routes those names to the installation for a linked plugin; `npm run check` fails if one is missing, which is what keeps a `link:` installation on the live declaration instead of silently using the fallback snapshot. `compatibility.json` records the upstream release the checked fixture was taken from and its hash; `npm run check` verifies that the bundled fallback still derives the same preset as that fixture and that the inheritance invariants hold. The engines range is an installation floor, not proof that every future release was tested, so run `npm run check:upstream -- <path>` against a new release before trusting it.
+
+```sh
+npm ci
+npm run build:client
+npm run check
+npm test
+npm run check:upstream -- /path/to/the/new/upstream/ptc.patch.yml
+npm run sync:snapshot                      # refresh lib/preset.json and lib/base-snapshot.json from the installed declarations
+PTC_RUNTIME_MODULES=/path/to/dsh/node_modules node scripts/check-preset.cjs  # loader-level row resolution on a real runtime
+PTC_RUNTIME_MODULES=/path/to/dsh/node_modules node scripts/check-reachability.mjs  # interruptible waits on a real runtime
+npm pack
+```
+
+The checker parses `!!js` as data and asserts the derivation invariants: every official row survives unchanged except the persona, the shell rows and the two wrapped tools (including when the official preset nests them in a group); row ids stay unique; derivation is deterministic across ten platform/environment pairs. Tests cover future compositions as well (unknown rows, reordered rows, removed shell or wrapped rows), plus platforms, argv boundaries, confined WSL refusal, atomic settings writes and stale revisions. Real-task evaluations should measure successful completion, unnecessary questions, scope expansion, background-work collection and latency.
+
+Main files: `cordis.patch.yml` is the settings entry; `lib/index.mjs` manages revisions; `lib/model.mjs` builds isolated execution configurations; `lib/executor.mjs` extends the official bash executor for WSL/Zsh; `lib/terminal.mjs` runs the official shell tool the declaration names, with interruptible waits and the Zsh dialect; `lib/jobs-tool.mjs` and `lib/ask-user.mjs` run the official job and question tools the declaration names; `lib/host.mjs` resolves those official modules through the installed runtime; `lib/guard.mjs`, `lib/rules.mjs`, `lib/sleep-lint.mjs` and `lib/reachable.mjs` implement the pause/polling guard and interruptible waits; `lib/client.js` is the generated client bundle built from `src/client/`; `lib/upstream.mjs` locates and parses the installed PTC declaration; `lib/preset.json` holds the persona and the fallback snapshot used only when that declaration is unavailable.
+
+Uninstall with `plugin_manager` action `remove_bundle`, target `dsh-deep-ptc-lead`. Local link installations depend on their source directory: uninstall before deleting it.
+
+## Author
+
+This fork is maintained by [eternalfight](https://github.com/eternalfight). Deep PTC itself is written and maintained by [lishize20040802-rgb](https://github.com/lishize20040802-rgb), whose preset, docs and 2.6.5 baseline this release builds on.
+
+- Issues and feature requests: [GitHub issues](https://github.com/eternalfight/dsh-deep-ptc-lead/issues)
+- Upstream project: [lishize20040802-rgb/dsh-deep-ptc-mode](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode)
+
+### Contributors
+
+Thanks to these contributors for merged pull requests:
+
+- [Freezecatmeow](https://github.com/Freezecatmeow): found and fixed the Web profile boot timeout caused by plugin startup waiting on host services ([#18](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode/issues/18), [#19](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode/pull/19)).
+- [GYT-Lucas](https://github.com/GYT-Lucas): the duplicated Agent presets settings entry and official preset-gate compatibility ([#13](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode/pull/13), [#14](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode/pull/14)).
+
+Bugs in DeepSeek Harness itself belong upstream, at [deepseek-ai/deepseek-harness](https://github.com/deepseek-ai/deepseek-harness).
+
+
+Runtime boundaries: pause checks distinguish executable waits from strings, comments and ordinary timer callbacks. Known constants/products are checked; unresolved durations pass through. `wsl -- sleep 20` really pauses and remains refused. Static checks are not a complete language interpreter. Arbitrary run_code, synchronous subprocesses and long workflow waits cannot currently guarantee early steering; use managed jobs for long work. Official tools are never quarantined, including by stale records. Unattributed tools remain available; quarantine requires positive external attribution.
+
+Version 1.7.3 first reads the running host’s public PTC registry, then discovers installed declarations if that API is unavailable, and uses a warned snapshot only as the final fallback. Registry/declaration or plugin-setting changes automatically refresh new preset generations; changed module sources invalidate attribution caches. No pinned DSH version selects the tool inventory, and leased sessions are not forcibly switched.

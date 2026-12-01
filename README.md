@@ -1,321 +1,321 @@
-# Deep PTC mode
+# 深度 PTC 模式
 
-[中文](README.zh.md) · MIT · **1.12.0**
+你的需求被整理成「本次任务」：在一张卡里逐条确认，进行中显示在输入框上方，完成或放弃后归档进特点卡片，留下整个工作区的任务记录。模型发出的结果卡片自动并排，审批、提问和提案在对话里即时出现、互不排队。卡片等你时有提示音和右下角弹窗（音量可调、可换成自己的音频片段），手机上的 DSH Go 也能回答；模型可以自己打开虚拟 DSH 测试插件。想先去睡一觉时打开侧边栏的**深度睡眠**：模型把还缺的问题一次问完，你确认设定后它自己跑到目标完成，中途不再打断你。
 
-[Changelog](CHANGELOG.md) · [Test report](TEST_REPORT.md) · [Plugin workflows and verification](COMPATIBILITY.md)
+[English](README.en.md) · MIT · 当前版本 **1.12.0**
 
-Deep PTC is a DeepSeek Harness agent mode with progress reports, clarifying questions, task-size planning, and interruptible background work. It builds on the installed official PTC preset with selectable shells, on-demand tools and skills, and a two-layer preset identity adapter for third-party plugins. Cards face both you and the model: you see a clear card, the model reads precise context with ids, sources and states; the task brief files the goals, constraints and acceptance criteria in your messages and, once you confirm, can take the raw messages out of the model's context. Interactive cards are uncapped, project cards and the task brief hold far more records, and acceptance is verified as the work proceeds, with every task you add mid-way bringing its own checks. Every skill this plugin and DSH can load is listed in settings with its own model-visibility switch. Alert sounds are adjustable and can use your own clipped audio. When you want to step away, turn on **deep sleep** in the side panel: the model asks every open question in one batch, and after you confirm the settings it works on its own until the objective is complete without interrupting you again.
+[更新日志](CHANGELOG.md) · [测试报告](TEST_REPORT.md) · [插件协作与验证范围](COMPATIBILITY.md)
 
-The panel sits beside the conversation and shows the environment, Deep sleep mode, Deep creative mode with the virtual DSH, subagents, jobs, output files, SSH connections and tool state. The panel width can be dragged. The capsule expands or collapses it; it sits below the composer by default and can move into the toolbar or be hidden. Deep PTC also has its own settings page. Visual effects are lightweight and start off when an appearance plugin is installed.
+深度 PTC 是 DeepSeek Harness 的 Agent 模式，支持进度汇报、澄清提问、按任务规模制定计划，以及可插话的后台任务。它以已安装的官方 PTC 预设为基础，提供可选执行环境、按需加载工具和 Skill，以及面向第三方插件的两层预设身份适配。卡片同时面向人和模型：你看到清晰的卡片，模型读到带编号、出处和状态的精确上下文；任务卡把你消息里的目标、约束和验收标准整理成条目，确认后可以把原话移出模型上下文。互动卡片不再有条数上限，特点卡片与任务卡能容纳的记录大幅提高；验收随做随验，中途新增的任务会把自己的验收标准补进同一张卡。插件内置与 DSH 已装的每个 skill 都能单独设置「模型可见」。
 
-## Changes in 1.12.0
+面板位于对话区侧边，包含执行环境、深度睡眠模式、深度创造模式与虚拟 DSH、子代理、后台任务、输出文件、SSH 连接和工具状态。面板宽度可拖动调整。小胶囊用于展开和收起面板，默认在输入框下方，也可放进工具栏或隐藏。设置里有独立的「深度 PTC」页。界面特效采用轻量渲染，检测到外观插件时默认关闭。
 
-- **Night shift**: the lead starts one from the conversation and then stops asking for anyone. Four hard budgets (wall clock, goal rounds, three idle rounds, the same error three times) are checked on every pre-step, and hitting one pauses the goal, delivers a closing report and waits for the user. It needs no schedule and no confirmation card; continuity comes from the host's own goal-round driver.
-- **Only the conversation can start it**: `deep_night action=start` is refused unless the user spoke in this turn, so a goal round cannot extend its own shift.
-- **Settings**: a `lead.night` block holds the two budgets, the idle and error limits and the switch, in the Lead area of the plugin's settings page.
+## 1.12.0 的变化
 
-## Changes in 1.11.0
+- **夜班模式**：领队在对话里说一声就能开工，之后不再找人确认。四条硬预算（墙钟、轮数、连续 3 轮无产出、同一个错重复 3 次）卡在每个 pre-step 上，任一条命中就暂停目标、投递收工报告、等用户决定下一班。不需要排程，也不需要确认卡；连续跑靠宿主自己的目标轮驱动。
+- **只能由对话点火**：用户这一轮没说话时 `deep_night action=start` 一律拒绝，所以目标轮无法自己续命。
+- **设置**：`lead.night` 配置块放两个预算、空闲与报错上限以及开关，位于插件设置页的 Lead 区。
 
-- **Lead mode**: a lead session keeps its role through compaction. A `【LEAD LEDGER】` anchor is re-injected at every pre-step, the persona is rewritten into `## You are the Team Lead`, and production work done solo is counted and, in `strict`, refused.
-- **Solo counting follows real work**: the streak is folded from `tool/ptc-dispatch-start` events, so coordination calls reset it and the `run_code` transport no longer raises it by one per step.
-- **Guards around the anchor**: a concurrency cap on `spawn_teammate`, a scope guard on task-board writes, a refusal of `update_goal(complete)` while the board is still open, and a watchdog that reports stalled and failed jobs, with an idle wake that reaches a lead generating no steps.
-- **Settings**: a `lead:` block holds the mode, the write and file caps, the override budget, the concurrency cap, the stall and idle minutes and the two switches; the controls appear in the plugin's settings page and in the panel of a lead conversation.
+## 1.11.0 的变化
 
-## Changes in 2.6.5
+- **Lead 模式**：领队会话在压缩之后仍然记得自己是领队。每个 pre-step 重新注入一条 `【LEAD LEDGER】` 锚点，人设改写为 `## You are the Team Lead`，自己动手做的生产工作会被计数，`strict` 下还被拒绝。
+- **计数只看真实工作**：独自连续数从 `tool/ptc-dispatch-start` 事件折出，协调调用会把它清零，`run_code` 这层传输不再每步自动加一。
+- **锚点周围的守卫**：`spawn_teammate` 的并发上限、任务板写入的作用域守卫、任务板仍有未完成条目时拒绝 `update_goal(complete)`，以及一个把停滞或失败的 job 报出来的看门狗，外加在不产生 step 时也能送达的空闲唤醒。
+- **设置**：`lead:` 配置块放模式、写入与文件上限、覆盖预算、并发上限、停滞与空闲分钟数以及两个开关；控件同时出现在插件设置页和领队会话的插件面板上。
 
-- **Project cards follow the DSH workspace**: a nested workspace no longer inherits its parent's cards or writes into them; the file is resolved from the workspace root that owns the conversation, with the old upward search kept only for hosts that expose no workspace registry. Share cards across workspaces by placing them at a common workspace root.
+## 2.6.5 的变化
 
-## Changes in 2.6.4
+- **项目卡片按 DSH 工作区隔离**：嵌套工作区不再继承父工作区的卡片，也不会把写入落到父工作区；文件由会话所属的工作区根决定，只有宿主没有工作区服务时才保留原来的向上查找。需要跨工作区共享时，请把文件放到共同的工作区根。
 
-- **Trimming one alert sound leaves the others alone**: a trim used to overwrite every other row of the sound index; only the trimmed sound changes now.
-- **Deep sleep mode turned on in the settings works at once**: if DSH started with it off, turning it on later no longer leaves a switch without its command until a restart. The in-conversation switch behaves as before.
-- **Safer credential cleanup in the virtual DSH**: a single credential file is deleted right away, and a link is removed without following it into the real directory.
+## 2.6.4 的变化
 
-## Changes in 2.6.3
+- **裁剪一条提示音不再影响其他提示音**：以前裁剪会把索引里其余各条都覆盖掉，现在只改被裁剪的那一条。
+- **在设置里重新打开深度睡眠模式即时可用**：DSH 启动时若它是关的，之后再打开不会再出现「开关有了、命令没注册」直到重启的情况。对话内的开关行为不变。
+- **虚拟 DSH 的凭据清理更安全**：单个凭据文件会立即删除；遇到链接只删链接本身，不会进入它指向的真实目录。
 
-- **Settings in three modules**: a sticky segmented bar at the top of the settings page switches between Basic, Skills and Cards. Basic holds the execution environment, the deep sleep switch, notifications and sounds, appearance and diagnostics; Cards holds the four card switches; Skills holds the skill list and its per-skill visibility switch. Arrow keys move between modules, and an unsaved environment draft or a skill filter survives a switch.
-- **No "This task" bar before the question batch**: while deep sleep is still gathering questions, the row above the composer stays hidden and appears once the batch is posted.
-- **The note under "needs changes" reaches the model**: the free-text answer on the confirmation card is forwarded verbatim instead of being dropped.
+## 2.6.3 的变化
 
-## Changes in 2.6.2
+- **设置页分成三个模块**：顶部吸顶的分段栏切换「基础设置」「skill 管理」「卡片功能管理」。基础设置放执行环境、深度睡眠开关、通知与提示音、外观和诊断；卡片功能管理放四个卡片开关；skill 管理放 skill 清单与逐项「模型可见」开关。方向键可移动，切换时未保存的环境改动与 skill 搜索词都保留。
+- **提问卡发出前不显示「本次任务」**：深度睡眠还在收集问题时，输入框上方那一行保持隐藏，等提问批次发出后再出现。
+- **「需要调整」的备注会送到模型**：确认卡上的自由输入不再被丢弃，而是原文随返回文本一起送达。
 
-- **A quieter side panel**: the deep sleep row shows only the phase ("Running unattended", "Waiting for confirmation", ...); the objective, the round and the answered-card count stay in the conversation's cards instead of repeating in the panel.
+## 2.6.2 的变化
 
-## Changes in 2.6.1
+- **侧边栏更安静**：深度睡眠那一行只显示阶段（「无人值守运行中」「等待确认卡」等），目标、轮次与已答卡数留在对话里的卡片上，不再在面板里重复。
 
-- **The skill catalog is no longer re-sent every step**: `agent/pre-step` receives only the messages claimed for the current step, so the old lookup could never find a previous catalog and every step appended a full copy (#57). The baseline now comes from the session events: the newest catalog still on the surface. The first step publishes it, an unchanged catalog publishes nothing, and a visibility change publishes one update; hosts without a readable log fall back to process memory. The "replaced only when its content changes" promise from 2.5.6 is finally true.
+## 2.6.1 的变化
 
-## Changes in 2.6.0
+- **skill 目录不再每步重发**：`agent/pre-step` 只给本步领取的新消息，旧实现据此永远找不到上一版目录，于是每个 step 都追加一份完整目录（#57）。现在从会话事件里取最后一条仍在表面上的目录做比较：首次发全量，内容不变不发，切换可见性只发一条 update；读不到会话日志的宿主退回进程内记忆。2.5.6 起写的「内容变化时才替换、不会每轮重发」现在才真正成立。
 
-- **Long messages stay recoverable after condensation**: the brief keeps a 6,000-character summary, while `task_brief source` pages the original by `offset` and reports the total, the remaining characters and the next offset; the condensed stub names where the rest is.
-- **Partial skill discovery no longer overwrites the complete list**: only a complete host snapshot refreshes the persistent cache, so installed skills stay visible in settings after a conversation closes.
-- **Settings and the executor agree on skill invocation**: the live list reads `invocation.modelInvocable`, treats a missing policy as user-only, and shows the "user only" label correctly.
+## 2.6.0 的变化
 
-## Changes in 2.5.9
+- **长消息精简后仍可找回**：任务卡保留 6000 字符摘要，`task_brief source` 按 `offset` 分页读取原文，并返回总长度、剩余字符和下一段偏移；精简后的 stub 会指出剩余内容的位置。
+- **部分 Skill 快照不再覆盖完整清单**：只有宿主快照完整时才刷新持久缓存，关闭会话后设置页仍能看到已安装的 Skill。
+- **设置页与执行器使用同一套调用权限**：实时清单读取 `invocation.modelInvocable`，缺省视为仅用户可调用，设置页会正确显示「仅用户可调用」。
 
-- **Virtual DSH quota in deep sleep**: each run starts with 20 uses and the first 20 need no approval; when the model expects more, it requests 3x its estimate as the total in the initial batch (at least 20, at most 200), and the user can edit it. The quota clears at the end and the next run seeds 20 again.
+## 2.5.9 的变化
 
-## Changes in 2.5.8
+- **深度睡眠虚拟 DSH 额度**：每次运行开始自带 20 次，前 20 次不弹审批；模型预判不够时，在初始提问批次里按估算值的 3 倍申请总次数（至少 20、最多 200），用户可改；运行结束清零，下一轮重新 20。
 
-- **Settings no longer overflow sideways**: content is bounded by its container and shrinks in narrow windows; skill descriptions wrap fully and take height instead of forcing a single wide line, so no horizontal scrolling is needed.
+## 2.5.8 的变化
 
-## Changes in 2.5.7
+- **设置页横向溢出修复**：设置内容现在限制在容器宽度内，窄窗口会自动收缩；skill 介绍不再被强制成一行，而是在宽度内完整换行、用高度承载，不需要左右滑动。
 
-- **Junction-safe virtual DSH cleanup**: stopping or cleaning a virtual DSH unlinks the NTFS junctions / symlinks in its temporary home first, so the real local plugin survives (#55).
-- **Session cache recovered**: the task brief and deep-sleep projections no longer write undefined; the projection versions are bumped, so old frozen cache rows are dropped at read time and rebuilt from the log (#51/#53).
-- **User text no longer breaks prompt assembly**: literal double-brace text in the task brief, project cards, subagent messages and deep-sleep objective is used as written (#52).
-- **No duplicate native question card on desktop**: the mirrored-question listener finds its hook by the before/after hook count, not callback identity (#54).
-- **Long-session optimisation removed**: the setting and content-visibility rule are gone; long-session performance is left to the host (#50).
+## 2.5.7 的变化
 
-## Changes in 2.5.6
+- **虚拟 DSH 清理不再误删真实插件**：停止或清理前先断开临时目录里的 NTFS junction / symlink，真实插件目录保留（#55）。
+- **会话缓存恢复**：任务卡与深睡眠投影不再写 undefined；投影版本升级，历史冻结缓存会在读取时丢弃并从日志重建（#51/#53）。
+- **用户原文不再破坏提示词**：任务卡、项目卡、子代理直聊、深睡眠目标里的双花括号文本按原文使用，不再当变量解析（#52）。
+- **桌面端不再同时出现原生提问卡**：镜像提问的监听器改为按注册前后 hook 数量定位，不再依赖 Cordis 的函数身份（#54）。
+- **移除长会话优化**：删掉「长会话优化」设置与 content-visibility；长会话性能交给宿主（#50）。
 
-- **Skill management**: Settings → Deep PTC gains Skills, listing every skill from this plugin and from DSH with its source and a per-skill model-visibility switch. A hidden skill leaves the model catalog and the skill tool refuses it by name, while a typed /skill-name still loads it explicitly. The list is kept per profile and a change applies at once.
-- **A sturdier skill catalog**: Deep PTC now owns the model-visible catalog and the skill loader (the official row stays in the preset, disabled). Hiding does not depend on importing host modules while the preset mounts, and the catalog message is replaced only when its content changes.
+## 2.5.6 的变化
 
-## Changes in 2.5.5
+- **Skill 管理**：设置 → 深度 PTC 新增「Skill 管理」，列出插件内置与 DSH 已装的全部 skill，按来源标注，每个可单独设置「模型可见」。隐藏的 skill 不进入模型目录，skill 工具按名加载会被拒绝；你在消息里自己写 /skill-name 仍可显式加载。名单按 profile 保存，改动即时生效。
+- **更可靠的 skill 目录**：插件接管模型可见的 skill 目录与加载器（官方预设行保留但停用）。隐藏不再依赖挂载期导入宿主模块，目录内容变化时才替换消息，不会每轮重发。
 
-- **No cap on interactive cards**: a question card carries any number of questions, one deep-sleep batch any number of cards, and the confirmation card any number of summary rows. Previously 5 questions, 8 cards and 8 rows.
-- **Much higher project-card limits**: 1000 items per card (was 60), 2000 characters per item (was 500), a 48k-character model snapshot (was 16k); completed tasks keep 1000 entries (was 60) with the newest 100 (was 8) shown to the model.
-- **A higher task-brief limit, and archiving frees the card**: 200 items (was 40) of up to 600 characters (was 300); completing a task empties the brief and its archive record no longer occupies a task-brief slot.
-- **Acceptance runs with the work**: each acceptance item is verified and marked done as soon as its work finishes, instead of at the end of the round; the brief state shows `Acceptance: x/y verified` with the items still open, and a goal filed with no check gets a missing-acceptance reminder.
-- **Tasks added mid-way bring their checks**: a request that arrives during the task is filed with its acceptance criteria into the same brief instead of the first round owning every check; deep sleep does the same for a message that arrives during a run.
+## 2.5.5 的变化
 
-## Changes in 2.5.4
+- **互动卡片不再有上限**：提问卡可带任意多道题，一次深度睡眠提问可带任意多张卡，确认卡可带任意多行摘要（原为 5 题、8 张、8 行）。
+- **特点卡片上限大幅提高**：每卡 1000 条（原 60）、单条 2000 字符（原 500）、模型收到的快照 48k 字符（原 16k）；已完成任务保留 1000 条（原 60），模型读最近 100 条（原 8）。
+- **任务卡上限提高、归档后不占位**：一次 200 条（原 40）、单条 600 字符（原 300）；完成并归档后条目清空，归档记录不再占用任务卡的位置。
+- **验收边做边清**：每完成一项就核对并把对应验收条目标为完成，不再攒到整轮结束；任务卡状态行显示「Acceptance: x/y verified」和仍未验收的条目，新增目标没有验收条目时会收到补验收提醒。
+- **中途新任务自带验收**：任务进行中你提出的新需求，会连同验收标准一起增量写进同一张卡，而不是只有第一轮设置验收；深度睡眠运行中收到新消息同样先补验收再继续。
 
-- **A switch for Deep sleep mode in the side panel**: it now uses the same switch and label row as Deep creative mode instead of a text button, with the phase, answered cards, objective and round moved to the note under the switch.
+## 2.5.4 的变化
 
-- **A long-session switch (on by default)**: off-screen assistant text skips layout and paint through content-visibility, so scrolling and page switches stay lighter. Turn it off in Settings → Appearance → Long-session optimisation.
-- **Less repeated work in the plugin**: the capsule summary and the panel's subagent list recompute at most every 400ms, so streaming no longer recomputes them on every session update.
+- **侧边栏「深度睡眠模式」改为开关**：和「深度创造模式」用同一个开关组件与标题行布局，不再占一行文字按钮「打开/关闭」；阶段、已答卡片数、目标与轮次移到开关下方的说明行，并写明它面向长程任务、不想中途逐项把关的场景。
 
-## Changes in 2.5.3
+- **长会话优化开关（默认开）**：离屏的助手文本用 content-visibility 跳过布局与绘制，滚动和切页更轻；设置 → 外观 →「长会话优化」可关闭。
+- **减少插件自身重算**：侧边栏胶囊的摘要与面板的子代理列表按 400ms 节流，流式输出时不再每次会话更新都全量重算。
 
-- **Deep sleep mode**: a switch in the side panel, on or off any number of times in one conversation. Turning it on makes the model ask every open question in one batch of small cards (no limit on the number of cards or on the questions each card carries; the answers arrive together as one message), then post a confirmation card listing the goal, route, constraints, acceptance and deliverable. Only your "satisfied, start" starts the unattended run. The host's goal rounds drive it: finishing a turn starts the next round until the model marks the goal complete; details it never asked about are its own decision, recorded in the task brief. A message from you pauses the run so the model can ask about the new information and confirm again; turning the switch off pauses it and turning it back on resumes. While the mode is on the task brief is filed without item-by-item confirmation. An older host without the goal service says so instead of looping.
-- **A settings switch**: the settings page gains a Deep sleep mode switch; when it is off, the side-panel switch and the deep_sleep tool do not exist.
+## 2.5.3 的变化
 
-## Changes in 2.5.2
+- **深度睡眠模式**：侧边栏新增「深度睡眠」开关，同一个对话里可反复开关。打开后模型把还缺的问题一次性问完（多张小卡，张数与每张的题数都不设上限；全部答完后合并成一条消息送回模型），再发一张确认卡列出目标、路线、约束、验收与交付物；只有你选「满意，开始」才真正开始无人值守运行。运行由宿主的 goal 续跑驱动，一轮结束自动开下一轮，直到模型确认目标完成；期间没问到的细节由模型自己拿主意并用任务卡记录。运行中你发消息会暂停，模型就新信息再次提问并确认后才继续；关掉开关即暂停，再打开继续。深度睡眠期间任务卡不再逐条要求确认（由确认卡统一授权）。没有 goal 服务的旧宿主会明确说明无法跨回合续跑。
+- **设置页开关**：新增「深度睡眠模式」开关；关闭后侧边栏开关和 deep_sleep 工具都不再出现。
 
-- **Your own alert sounds**: the settings page gains a volume slider that previews at the new level while it moves; you can upload your own audio (mp3 / wav / m4a, up to 30 MB), watch a real upload progress bar, pick a clip of up to 30 seconds on the waveform, preview it and save it as a sound. Save several and switch at any time; the built-in sounds stay the default, and the two notices choose their sources independently. Audio lives under DSH's storages/deep-ptc-sounds directory, so clearing the browser cache never loses it; the Windows desktop notice plays it from the host with the chosen volume and clip.
-- **Card buttons settle after one press (#48)**: a pressed button settles the card and shows the outcome, so it cannot be pressed again; the keep field is still accepted but ignored, and the model posts a new card when the action is needed again.
+## 2.5.2 的变化
 
-## Changes in 2.5.1
+- **提示音可以自定义**：设置里新增音量滑杆，拖动时以新音量立即试听；可以上传自己的音频（mp3 / wav / m4a，单个不超过 30 MB），带真实上传进度条，解码后显示波形，拖两个滑块选一段最长 30 秒的片段，试听后保存为候选提示音；可以保存多个随时切换，内置提示音始终是默认项，两类提示音各自选择音源。音频存放在 DSH 的 storages/deep-ptc-sounds 目录，清浏览器缓存不会丢；Windows 桌面版的弹窗由宿主播放，并遵守所选音量与片段。
+- **卡片按钮不再保持可点（#48）**：任何按钮按一次后卡片立即结算并显示结果，按钮不再可交互；按钮上的 keep 字段仍被接受但忽略，需要再次执行时由模型重新发卡。
 
-- Fixes the live update: with a Deep PTC conversation opened, updating 2.4.4 to 2.5.0 failed to load against modules still in memory and was rolled back. New interfaces now live in new files, and releases are checked against earlier versions. Restart DSH after updating for the new features to take full effect.
+## 2.5.1 的变化
 
-## Changes in 2.5.0
+- 修复在线更新失败：打开过深度 PTC 会话时，从 2.4.4 更新到 2.5.0 会因旧模块仍在内存里而加载失败并回滚。新增的接口改放新文件，发布前会与以往版本逐一核对。更新后请重启 DSH 让新功能完整生效。
 
-- **Sounds and a notice at the bottom right**: one sound when a card waits, one when a task ends, none when you stop it. The Windows desktop app shows a small window, one question at a time with ‹ 2/5 › to switch; answer there or in DSH. Each can be turned off; the notice can appear always, with DSH in the background, or never. Approvals and host questions are announced and answered in DSH. The web version has the sounds.
-- **Cards work in DSH Go (#43)**: what waits for you also appears as a DSH Go native question, answered on either side; metrics, charts, the task brief and answers appear as native tool cards.
-- **Talk to subagents directly (#44)**: their input box is back, and you answer their cards in their conversation; cards from the parent stay filled in. The subagent files what you said as an internal card for the parent, not shown in the chat; your words go first when it has not filed them yet.
-- **A steady composer (#45)**: at 125 % and similar scaling the composer's height is aligned to device pixels, and reply text uses whole-pixel line spacing.
-- **A virtual DSH the model can really use**: it asks for a number of uses and you adjust it on the card. One use runs from opening to closing; restarts and new builds in between are free. What you open in the side panel costs none and is yours to close; only one exists at a time. Approval, start and test turns no longer run into run_code's time limit, and results arrive by themselves. It opens in the right sidebar. A package can be the plugin's directory. New `answer` (questions and approvals that wait there) and `ui` (read, click, type and take screenshots with the machine's Edge or Chrome). Turning deep creative mode on reaches conversations already open.
-- Virtual DSH fixes: `sessions` always failed; a normal stop was recorded as a failure; Windows temporary-file cleanup deleted the sign-in and packages of a running one, which now lives in `.dsh-virtual` in the user's home.
+## 2.5.0 的变化
 
-## Changes in 2.4.2
+- **提示音和右下角弹窗**：有卡片等你处理、任务结束时各响一声，自己停止的不响。Windows 桌面版在屏幕右下角弹出小窗，一次一道题，多张卡片用 ‹ 2/5 › 切换，可以直接回答，也可以回到 DSH。设置里可分别关闭；弹窗可选总是、DSH 在后台时或不弹出。审批和宿主提问只提醒，仍在 DSH 里处理。网页版只有声音。
+- **DSH Go 能用卡片了（#43）**：等你处理的卡片同时作为 DSH Go 的原生提问出现，哪边先回答都算；指标、图表、任务卡和答案作为原生工具卡显示。
+- **可以直接和子代理对话（#44）**：子代理恢复输入框，它问你的卡片由你在它的对话里回答；主代理下发的卡片仍是填好的。你对子代理说的话由它整理成内部卡片交给主代理，聊天里不显示；没来得及整理时原话先送到。
+- **底栏不再抖动（#45）**：125% 等缩放下，输入区高度按设备像素对齐，正文行距改为整像素。
+- **虚拟 DSH 真正可用**：模型申请若干次使用，你在卡片上调整次数。从打开到关闭算一次，其间重启和更换测试包不另计；你在侧栏打开的不占次数，也只能由你关闭；同时只存在一个。批准、启动和测试不再受 run_code 的时限打断，结果自动送达。启动后自动在右侧栏打开。测试包可以直接给插件目录。新增 `answer`（回答里面等待的提问和审批）和 `ui`（用本机 Edge 或 Chrome 读取、点击、输入、截图）。打开深度创造模式后，正在进行的对话立即可用。
+- 修复虚拟 DSH：`sessions` 必报错；正常停止被记成失败；Windows 临时文件清理会删掉运行中的凭据和依赖，现在放在用户目录的 `.dsh-virtual`。
 
-- **Scoped assignments.** The parent can assign a goal, scope and acceptance criteria to a direct continuable subagent with `task_brief assign`. The assignment appears as a read-only card.
-- **Two-way communication during execution.** Parent and child can exchange progress, corrections and decisions with `send_message`. The child handles reversible details and reports material blockers to the parent with a recommendation.
-- **User interaction in the main conversation.** The runtime blocks child-initiated questions, interactive cards and approval requests. The parent makes decisions within its authorization and asks the user in the main chat when needed.
+## 2.4.2 的变化
 
-## Changes in 2.4.1
+- **主代理下发明确任务。** 委派时写清目标、范围和验收条件。主代理可用 `task_brief assign` 给直属的可继续子代理发送只读任务卡。
+- **执行中双向沟通。** 主代理和子代理可用 `send_message` 交换进展、纠偏与决定。子代理自行处理可逆细节，遇到实质阻塞时向主代理说明问题、建议和影响。
+- **用户互动集中在主对话。** 子代理的提问、互动卡和审批请求由运行时拦下。主代理处理需要作出的决定，并在需要用户授权时在主对话提出。旧版项目引导可转到主对话继续。
 
-- **A steady side panel**: the Subagents section is always there, one line while empty. Background jobs list only jobs that run longer than 1.5 s, and a finished row stays in place for a few seconds before it leaves; running and finished counts sit in the header, which opens the recently finished jobs. Commands show their first line and the time column keeps its width. The environment switch sizes its buttons by their labels, so PowerShell is no longer cut off.
-- **New built-in skill `ui-visual-design`**: reuse the existing design system, define colour, type, spacing and light/dark variables, set hierarchy, keep layouts from jumping, avoid template looks and self-check before delivery, with a runnable variables and components page.
+## 2.4.1 的变化
 
-## Changes in 2.4.0
+- **侧栏不再忽上忽下**：子代理区块常驻，空时一行写「无」。后台任务只列出运行超过 1.5 秒的任务，结束后在原位停留几秒再离开；运行中和已结束的数量写在标题行，点击查看最近结束的任务。命令只显示第一行，时间列宽度固定。执行环境的按钮按文字宽度排布，「PowerShell」不再被截断。
+- **新增内置 Skill `ui-visual-design`**：界面视觉设计，涵盖沿用已有设计系统、颜色字体间距与明暗变量、层级、避免布局跳动和模板味，以及交付前自检，附可运行的变量与组件示例。
 
-- **The task brief from filing to archive**: one filing is reviewed item by item in a single card; the next item appears in place, and "Set all the rest as written" confirms the remainder. The confirmed task sits above the composer beside the host plan, as one line with acceptance progress that opens the checkable plan. A finished or abandoned task is recorded in the project cards as a completed task, leaves a foldable receipt in the chat, and empties the brief for the next task.
-- **Project cards**: the view starts with this conversation's task and the workspace's past tasks. Project cards, proposals and task cards share the display and question card shell, coloured by family.
-- **Cards side by side**: display cards posted back to back in a turn with no reply text between them share a row. Pending cards all show at once instead of waiting behind each other.
+## 2.4.0 的变化
 
-## Changes in 2.3.4
+- **本次任务从整理到归档**：一次整理出的条目在同一张卡里逐条确认，确定后下一条立刻在原处出现，也可以「其余全部按此设置」。确认后的任务显示在输入框上方、与计划同一位置：一行写明当前任务和验收进度，展开就是可勾选的规划。任务完成或放弃后记入特点卡片的「已完成任务」，对话里留一张可收起的回执，任务卡清空迎接下一个任务。
+- **特点卡片**：页面顶部显示本次任务和整个工作区的过往任务。特点卡片、提案和任务卡与展示卡、提问卡使用同一套外壳，按颜色区分。
+- **展示卡并排**：同一轮里连续发出、中间没有回复文字的展示卡归为一组，紧凑的卡两两并排。待处理的卡片同时显示，不再互相排队隐藏。
 
-Each task item and each project proposal has its own question. The model can write the prompt and offer multiple concrete versions in the same card. Submitting a version applies its exact task text or project changes. Choosing Other requests a redraft and fresh approval. When a request has multiple plausible interpretations, the task brief and project tools can ask for a choice or a custom interpretation before drafting. Both reviews can be returned with feedback, and project proposals can be edited inline before approval.
+## 2.3.4 的变化
 
-- Approval cards appear in the main conversation: the task brief and project card proposals appear in the chat transcript as soon as they exist, and they settle into read-only records at the same position. Confirmed briefs and approved or rejected proposals stay in the conversation as archived cards.
+- 审批卡进入主对话：任务卡和特点卡片提案一创建就嵌入对话正文，处理完仍在该轮对话里留下只读记录；确认过的任务卡和已批准、已驳回的提案都作为归档卡留在对话中。
 
-## Changes in 2.3.0
+## 2.3.0 的变化
 
-- **Virtual DSH**: Deep creative mode has its own section in the side panel with a **Virtual DSH** card. One click starts a fresh DSH with the same host version, plugins, skills and settings as yours, and none of your sessions, workspaces or memory. It opens in the right sidebar. The card shows each startup step and can stop it at any time. It signs in with the credentials of the DSH that launched it, copied when it starts and deleted first when it stops. Stopping removes its temporary directory. Leftovers from a crash are swept at the next start.
-- **The model drives it**: in creative mode the `virtual_dsh` tool can start, restart and stop the virtual DSH, and read its status and logs. It can add or remove extra plugins, read and write its `cordis.patch.yml`, and chat with it: send test messages and read back each turn's replies, tool calls and errors. When it first asks to start, the model posts an approval card in the chat with a start count you can change (default 10, max 50). Allowing grants that many starts, and it can start, restart and test within them without asking again; a new card appears when they run out. A side-panel start authorizes the conversation too. Every start shows up in the side panel, whoever started it, so you can stop it there.
-- **Ten built-in skills**: new `windows-wsl`, `dsh-plugin-dev`, `virtual-dsh-testing` and `tool-evaluation`. `dsh-operations` now covers which cards wait for you, approvals, quarantined tools and common mistakes. Skills stay in English; their descriptions on the skill card follow the DSH display language. The figure and source skills check their Python dependencies before running.
-- **A quieter side panel**: empty sections take one line, tool state reads "OK · Reload", and long explanations moved into hover tooltips. Virtual DSH status no longer appears as command rows in the chat.
+- **虚拟 DSH**：深度创造模式在侧栏有了独立分区，其中的「虚拟 DSH 环境」卡片一键启动一个全新的 DSH。它的宿主版本、插件、Skill 和设置与当前一致，不含你的会话、工作区和记忆，并在右侧栏打开。卡片显示每一步启动进度，随时可以停止。它使用启动它的 DSH 的登录凭据：启动时复制，停止时最先删除。停止后临时目录随即清理，意外退出的残留在下次启动时清除。
+- **模型可以操作它**：创造模式下，`virtual_dsh` 工具可以启动、重启和停止虚拟 DSH，读取状态和日志，增删额外插件，读写它的 `cordis.patch.yml`。模型还能在里面发起对话，读回每一轮的回复、工具调用和错误。第一次启动时，模型会在对话里发一张审批卡，提议可调整的启动次数（默认 10，最多 50）；你点允许后，它在次数内反复启动、重启和测试，次数用尽会再次发卡。侧栏启动也会授权本会话。无论由谁启动，侧栏都会实时显示，方便你随时停止。
+- **十个内置 Skill**：新增 `windows-wsl`、`dsh-plugin-dev`、`virtual-dsh-testing` 和 `tool-evaluation`。`dsh-operations` 补充了哪些卡片需要等你回答、审批、失效工具和常见误用。Skill 正文保持英文，Skill 卡片上的简介跟随 DSH 界面语言。图表与资料核验 Skill 运行前先检查 Python 依赖。
+- **更简洁的侧栏**：空的分区只占一行，工具状态显示为「正常 · 重载」，较长的说明改为悬停提示。虚拟 DSH 的状态不再以命令行的形式出现在对话里。
 
-## Changes in 2.2.0
+## 2.2.0 的变化
 
-- Enable Deep creative mode in the side panel for new conversations. Test plugin archives in a separate DSH Web process with its own home and profile.
-- Six on-demand skills cover DSH operations, local web testing, frontend implementation, primary-source research, Office delivery and scientific figures. Four include runnable examples. The figure generator produces an SVG, a statistical summary and a conversation card from the same measurements.
-- Cards appear in the chat transcript during a running turn. Project cards use a runtime snapshot with a 16,000-character budget including omitted titles. Delivery receipts handle mixed client versions, and project setup follows the active question-tool settings.
+- 侧栏新增「深度创造模式」开关，开启后新建会话即可使用官方创造工具和开发资料。开发包可在独立进程、临时目录和 Web profile 中安装测试。
+- 深度 PTC 新增六个按需 Skill，覆盖宿主操作、本地 Web 验证、前端实现、原始资料核验、办公交付与科学图表。后四项附有可运行的示例。科学图表可从同一组观测值生成 SVG、统计表和结果卡片。
+- 对话进行中即可在对话正文中看到卡片。项目卡使用运行时上下文快照，并将省略名单计入 16,000 字符预算。修复新旧客户端重复通知模型和关闭卡片后仍被要求使用卡片工具的问题。
 
-## Changes in 2.1.0
+## 2.1.0 的变化
 
-2.1.0 gives cards a model view: besides what you see, a card reaches the model's context in a precise, token-lean form.
+2.1.0 给卡片加上「模型面」：卡片除了给人看，也以准确、省 token 的格式进入模型上下文。
 
-- **Task brief**: the model files the goals, constraints, acceptance criteria, context and open questions in your messages into numbered items (G / C / A / K / O). An item that restates you carries a verbatim quote that the plugin checks against your message; implicit needs are marked inferred. Every clause of a filed message is either filed or marked as carrying no task content, and whatever is left is shown verbatim as unfiled text. Acceptance runs with the work: each item is verified and marked done as soon as its work finishes instead of waiting for the end of the round, and a task you add mid-way brings its acceptance criteria into the same brief rather than the first round owning every check.
-- **Condense after you confirm**: finishing the last review item is the confirmation. Before the next request your filed messages are automatically replaced in the model's context with a stub that points to the brief and keeps unfiled text verbatim. Your messages stay in the chat and the log; the model reads them back with `task_brief source`, and you can restore them in one click. Only you can change items you confirmed.
-- **The brief stays out of the system prompt**: the fixed guidance lives in the system prompt and the brief itself travels as a runtime-context snapshot, appended only when it changes and re-sent by the host after compaction. In a live rerun, each update cost 600–2,600 uncached input tokens instead of about 18,500.
-- **Filing on its own**: an unfiled substantive message earns a reminder (at most two per message); acceptance items are checked one by one before the final answer.
-- **Structured card answers**: answers to question cards and button choices go straight to the model with the card id, question ids, option values and the words you saw. The chat shows one line and the answers stay on the card. Older clients fall back to the plain text reply. Card answers can be quoted in the task brief.
-- **Fix: the model could not see the card tools' arguments**: the parameter schemas of `ask_user`, `ui_card` and `project_cards` used constructs outside the PTC SDK subset, so `run_code` showed them as `unknown` and the model had to probe. They are typed now, with a regression test.
-- `ui_card` results drop presentation fields such as size and tone.
-- Settings → Deep PTC → Cards gains a Task brief switch (on by default); the side panel gains Task brief.
+- **任务卡「本次任务」**：模型把你消息里的目标、约束、验收标准、背景和待确认点整理成编号条目（G / C / A / K / O）。复述你的话必须附逐字引文，由插件核对出处；隐含需求标为「推断」。每条消息的每一段要么被整理、要么被标为无任务内容，没整理到的原文会原样列出。验收按进度走：每完成一项就核对并把对应验收条目标为完成，不攒到整轮结束；你中途提出新任务时，模型会把新目标连同它的验收标准增量补进同一张卡，而不是只有第一轮设置验收。
+- **确认后自动精简上下文**：审阅完最后一条即视为确认。下一次请求前，已整理的原话自动在模型上下文里换成指向任务卡的替身，未归档的原文逐字保留。原话仍在聊天和会话记录里，模型可以用 `task_brief source` 读回，你也可以一键恢复。你确认过的条目只有你能改。
+- **任务卡不占系统提示**：固定指南在系统提示里，卡片内容作为运行时上下文快照，只在变化时追加，压缩后由宿主重新注入。实测同一对话里，每次更新的未缓存输入从约 18,500 token 降到 600–2,600。
+- **主动整理**：内容较多的消息没有整理时提醒模型（每条最多两次）；收尾前逐条核对验收项。
+- **卡片回答结构化送达**：提问卡的回答和按钮选择由插件直接发给模型，带卡片 id、问题 id、选项值和你看到的文字。聊天里只显示一行，答案留在卡片上。旧客户端自动回退到原来的文字回复。卡片回答也能作为任务卡的引文。
+- **修复：模型看不到卡片工具的参数**：`ask_user`、`ui_card`、`project_cards` 的参数结构超出了 PTC SDK 支持的范围，在 `run_code` 里显示为 `unknown`，模型只能试探参数。现在参数完整可见，并加了回归测试。
+- `ui_card` 的返回值去掉尺寸、色调等展示字段。
+- 设置 → 深度 PTC → 卡片 新增「任务卡」开关（默认开启）；侧边面板新增「本次任务」。
 
-## Changes in 2.0.1
+## 2.0.1 的变化
 
-2.0.1 focuses on stability and fills in cards, questions and the panel from user feedback.
+2.0.1 以稳定性为主，并按反馈补齐卡片、提问和面板。
 
-- **Conversation cards stay in the history**: each version draws at the turn it appeared in; outstanding decisions stay in the chat transcript until handled, then their records are read-only, and closed cards fold into one line.
-- **Question cards replace the official question tool**: with conversation cards on, the model asks with `ask_user` (single choice, multiple choice, text, optional recommended answers). The current turn waits for your answer and the card keeps the answered result.
-- **Automatic card layout**: without an explicit `size`, narrow cards pair up or sit three in a row and wide cards take the full row.
-- **Project cards are modular prompt constraints**: each card is one self-contained module of a protected system prompt section, with its title, revision and item IDs. Every create, edit, delete and polish reaches the model at once as a steer message, even mid-task. Over the size limit whole later cards are left out and named instead of cutting a card in half.
-- **You decide on polishing**: polish with a subagent or the current conversation, review the result side by side, and adopt or discard it.
-- **Project cards in the side panel**: Edit project cards opens the editor without involving the model; Set up with the model guides you with questions in the main conversation. The editor is found even when the host moves plugin views into its More views menu.
-- **Panel location (#25)**: Settings → Deep PTC → Appearance → Panel location offers Beside conversation or Sidebar. In the sidebar the whole panel is a Deep PTC tab of the right sidebar that the capsule opens; with dsh-better-sidebar it opens as one of its pages and can also go in its bottom workbench.
-- **Sandbox escalations never hang**: a shell escalation returns an `approval-N` handle at once, the approval prompt appears as usual and the command runs once approved; `job_output` reports waiting, running, finished, rejected or withdrawn.
-- **More active progress updates**: a protected prompt section asks the model to say what it will do before its first tool call and then report findings, thoughts and next steps every one or two steps, hypotheses and dead ends included; a silent first step gets a reminder.
-- **Built-in prompts and card constraints are never compacted**: they are system prompt sections read on every request and never enter the history.
+- **对话卡片留在历史里**：每个版本画在它出现的那一轮；待决定的卡片保留在对话正文中，处理后在原轮次只读留档，关闭的卡片收成一行。
+- **提问卡片取代官方提问工具**：开启对话卡片时，模型用 `ask_user` 发提问卡片（单选、多选、文本，可带推荐答案）。问题即时显示，本轮等待你的回答后继续，卡片保留已回答的结果。
+- **卡片自动排版**：未指定 `size` 时，窄卡片两两并排或三张一行，宽卡片占满整行。
+- **特点卡片是模块化的提示词约束**：每张卡片是受保护系统提示词中的一个独立模块，带标题、版本和条目编号。任何新建、修改、删除和润色都以 steer 消息立刻送达模型，模型工作中也不阻塞。内容过长时整张略去靠后的卡片并列出名字，不会截断半张卡片。
+- **润色由你决定是否采用**：可选子代理或当前对话润色，结果并排显示，采用或丢弃都由你决定。
+- **侧边面板加入「特点卡片」**：「编辑特点卡片」打开编辑页，不打扰模型；「让模型引导设置」在主对话里由模型提问引导。宿主把插件视图收进「更多会话视图」菜单时也能找到编辑页。
+- **面板位置（#25）**：「设置 → 深度 PTC → 外观 → 面板位置」可选「对话区侧边」或「侧边栏」。选侧边栏后整个面板放进右侧栏的「深度 PTC」页签，点胶囊即打开；装了 dsh-better-sidebar 时作为它的页面打开，也可放进它的底部工作台。
+- **沙箱提权不再卡住**：shell 提权请求立即返回 `approval-N` 句柄，审批照常弹出，批准后命令自动运行；`job_output` 可查询等待审批、运行中、完成、被拒绝或撤回。
+- **更主动的汇报**：受保护的提示词要求模型在第一次调用工具前说明要做什么，此后每一两步汇报发现、想法和下一步，思路和走不通的方向也算；开局静默一步就会收到提醒。
+- **内置提示词与卡片约束不被压缩**：均作为每次请求重新读取的系统提示词段落注入，不进入历史。
 
-## Changes in 2.0.0
+## 2.0.0 的变化
 
-Version 2 restores the original 1.9.9 persona and adds proactive cards and progress reminders. Workspace setup remembers guidance, pending proposals and deferral. Independent sources keep separate proposals. Stale proposals require merging and fresh approval. End and restart the panel guide without losing pending proposals. For feature changes the model uses related F records to report new and existing behavior checks together.
+2.0.0 恢复了 Claude 原版 1.9.9 的常驻提示词，并加入主动用卡与静默提醒。项目级引导状态记录已开始、待审批和用户暂缓。不同对话或助手的提案分别保存，基于旧内容的提案需要先合并再批准。结束本次建卡后可重新启动助手，已有提案继续可审阅。改动已有功能时，模型按相关 F 编号验证并展示新旧行为的结果。
 
-## Five basic problems
+## 五个基本问题
 
-| # | Problem | What Deep PTC does |
+| # | 基本问题 | 深度 PTC 的做法 |
 | --- | --- | --- |
-| 1 | **Working silently without reporting** | Give a brief chat update before each `run_code` call. Two consecutive tool steps without assistant text trigger a reminder at the next step. |
-| 2 | **Guessing instead of asking** | Meaning belongs to the user, facts to the tools: ask one to three questions with options when names, targets, routes, scope or acceptance criteria are unclear; an unfamiliar term is asked about first and researched only when the user does not know it; inspectable facts are looked up. The user's statements outrank the model's prior beliefs: no silent change of approach, every part of a request checked off, nothing unverified reported as verified. |
-| 3 | **Sleeping or becoming unreachable** | Enforced in code: foreground waits move to the background after 30 s; a user message hands the waiting command to the background within about 2 s; foreground sleeps over 5 s are refused; job completion wakes the model. |
-| 4 | **No plan, or an invisible plan** | Plan by estimated size: act silently under 5 minutes; show the plan and start without approval for 5–20 minutes; show it and wait for approval over 20 minutes. Re-plan when the estimate moves up; the user can redirect at any step. |
-| 5 | **Not using the concise context and unlimited-token prompt** | Derive from the live official PTC composition, keep the tool catalog compact and load full schemas on demand, and state that this mode spends its token budget on reads, searches, commands and checks rather than rationing them. The prompt does not change billing or the real token limit. |
+| 1 | **闷头干活不汇报** | 每次调用 `run_code` 前用聊天正文说明下一步。连续两个工具步骤都没有正文时，下一步会收到汇报提醒。 |
+| 2 | **有歧义先猜不问** | 意思归用户、事实归工具：不认识的名称、多个可能目标、技术路线、范围和验收标准不确定时，先问 1–3 个带选项的问题，推荐项在前；不认识的词先问你，你也不知道时才自己查证；可检查的事实自己查。你的说明优先于模型的既有认识，不擅自换方案，多项请求逐项核对，不虚报验证结果。 |
+| 3 | **执行中休眠、失联** | 由代码强制：前台等待超过 30 秒自动转后台且不杀命令；你发消息时正在等待的命令约 2 秒内转后台，模型立刻看到消息；前台超过 5 秒的 sleep/Start-Sleep 直接拒绝；job 完成自动唤醒模型。 |
+| 4 | **不做计划或计划不可见** | 按预计耗时分档：≤5 分钟内部计划直接做；5–20 分钟先展示计划，不等审批就执行；>20 分钟先给计划、等你批准。估计升档时重新说明；你可以在任一步调整方向，显式 plan mode 优先。 |
+| 5 | **没用好简洁上下文与 unlimited token** | 预设从官方 PTC 现场派生，继承官方简洁组合；工具目录精简、完整 schema 按需加载，避免上下文被工具定义撑爆；人设写明本模式 token 预算无限、把预算花在读取/搜索/命令/验证上，同时禁止注水和啰嗦。提示词不改变实际计费或 token 上限。 |
 
-## Lead mode: the lead that keeps delegating
+## Lead 模式：不会忘记自己是领队
 
-A lead agent knows at the start of a task that its job is to hand work out. What it loses is that knowledge: after a compaction the role is gone from the context, the model is left with the task in front of it, and it starts doing the work itself. Background commands it started are forgotten the same way — nothing in the next step's context says a job is stalled or that a teammate has gone quiet.
+领队在任务开头很清楚自己的活是分发。丢掉的正是这份认识：一次压缩之后角色从上下文里消失，模型只剩眼前的任务，于是开始自己动手做。它自己启动的后台命令也是这样被忘掉的——下一步的上下文里没有任何东西说某个 job 已经停滞、某个子代理已经沉默。
 
-Lead mode puts an identity layer over the `deep-ptc` preset. One durable projection, `deepPtcLeadState`, folds the objective, the teammate roster, the task board, background jobs and a solo counter into session state that survives compaction, and that state is re-injected as a `【LEAD LEDGER】` user block at every agent pre-step: the five duties (拆解→分发→盯梢→验收→整合), the roster with each teammate's silence duration, the task-board counts and the current streak. Because it is injected mid-turn as well, a compaction in the middle of a turn does not remove it, and the step where a compaction just happened also gets a one-shot system message. For a lead session only, the official preset's `## Delegate deliberately` section is rewritten into `## You are the Team Lead`: a delegate loop, "coordinate before you produce", a four-branch decision tree (gap → integrate / verify / derive new work / deliver), and the red line 「自己做更快」不是理由. Other conversations in the same plugin keep the original text.
+Lead 模式在 `deep-ptc` 预设之上加了身份层。一个持久投影 `deepPtcLeadState` 把目标、子代理名册、任务板、后台 job 和一个「独自计数」折成能穿过压缩的会话状态，并在每个 agent pre-step 把这份状态作为 `【LEAD LEDGER】` 用户块重新注入：五项职责（拆解→分发→盯梢→验收→整合）、名册上每个子代理的沉默时长、任务板计数和当前连续数。因为它在回合中途也会注入，回合进行中的压缩不会把它去掉；刚发生过压缩的那一步还会额外收到一条一次性系统消息。仅领队会话中，官方预设的 `## Delegate deliberately` 段会被改写成 `## You are the Team Lead`：一段委派循环、「先协调再产出」、四分支决策树（缺口 → 整合 / 核实 / 派生新任务 / 交付），以及红线「「自己做更快」不是理由」。同一个插件里的其他会话保持原文。
 
-| Mechanism | What it does |
+| 机制 | 做什么 |
 | --- | --- |
-| Identity anchor | The `【LEAD LEDGER】` block at every pre-step, carrying the duties, the roster with silence durations, the board counts, the streak, and - while one runs - the night shift with its remaining minutes and rounds |
-| Persona rewrite | `## Delegate deliberately` becomes `## You are the Team Lead`, in lead sessions only |
-| Solo detection | Two levels. `advise` adds a warning line to the ledger; `strict` denies the call and tells the lead to delegate. Re-issuing the exact same call once is accepted as an override, and past the per-turn cap the ledger says the budget is exhausted |
-| Concurrency cap | `maxConcurrentTeammates` (default 2, 0 off): `spawn_teammate` is refused while that many teammates already run or provision. Teammates already working are untouched |
-| Task-board scope guard | A write whose paths fall inside another owner's `write_scopes` is refused |
-| False-completion guard | `update_goal(complete)` is refused while the board still holds pending or in-progress tasks, or when no `task_get` verification was recorded. A solo session with no roster and no board is exempt |
-| Watchdog | Jobs whose output has not grown for `stallMinutes`, and failed or killed jobs nobody handled, become warning lines in the ledger header and reach the next pre-step |
+| 身份锚点 | 每个 pre-step 的 `【LEAD LEDGER】` 块，带职责、含沉默时长的名册、任务板计数和连续数；夜班跑着时还带剩余分钟数与轮数 |
+| 人设改写 | `## Delegate deliberately` 变成 `## You are the Team Lead`，只对领队会话 |
+| 独自检测 | 两级。`advise` 只在账本上加一行警告；`strict` 拒绝这次调用，并告知领队去委派。原样重发同一次调用一次会被当作显式覆盖接受；超过每回合上限后，账本会写明预算已用尽 |
+| 并发上限 | `maxConcurrentTeammates`（默认 2，0 关闭）：已有这么多子代理在 running / provisioning 时，`spawn_teammate` 被拒绝。已在干活的子代理不受影响 |
+| 任务板作用域守卫 | 写入路径落在别人的 `write_scopes` 里会被拒绝 |
+| 假完成守卫 | 任务板还有 pending / in-progress 条目时，或没记录过 `task_get` 验证时，`update_goal(complete)` 被拒绝。没有名册也没有任务板的独自会话不受此限 |
+| 看门狗 | 输出超过 `stallMinutes` 没有增长的 job，以及没人处理的失败或被杀的 job，变成账本头部的警告行送到下一步 |
 
-The solo counter counts real production tool calls, not the PTC transport. In PTC mode every real call arrives as a `run_code` sub-dispatch (`tool/ptc-dispatch-start`) and the `run_code` call itself counts as neutral; coordination calls — `send_message`, `list_agents`, `spawn_teammate`, `todo_write`, the task board — reset the streak to zero. Counting the transport instead would raise the streak by one per step whatever the lead did, make coordination invisible, and let a denial block the lead's whole tool surface.
+独自计数统计的是真实生产工具调用，不是 PTC 传输层。PTC 模式下每次真实调用都以 `run_code` 子派发（`tool/ptc-dispatch-start`）到达，`run_code` 这一层本身记为中性；协调类调用——`send_message`、`list_agents`、`spawn_teammate`、`todo_write`、任务板——把连续数清零。反过来按传输层计数的话，无论领队做了什么每步都会加一，协调变得不可见，一次拒绝还会挡住领队整个工具面。
 
-An idle roll-call fires when the objective is still open and every wake source is empty. With `idleWake` (default on) it also files a one-shot host-schedule delivery to the lead's own session, so the nag lands even while the lead generates no steps; a turn caused by that delivery alone does not reset the idle clock.
+目标仍未完成、而所有唤醒来源都空时，会触发一次空闲点名。开着 `idleWake`（默认开）时，它还会向领队自己的会话投递一次性的宿主排程，所以即使领队一个 step 都不在生成，这次催促也能送到；仅由这次投递引起的一轮不会重置空闲计时。
 
-To turn it on, set `lead.leadMode` to `strict`. It defaults to `advise`, which only nags. The `lead:` block also holds `maxDirectWrites` (default 5), `maxDirectFiles` (default 3), `maxOverridesPerTurn` (default 3), `maxConcurrentTeammates` (default 2), `idleNudgeMinutes` (default 2), `stallMinutes` (default 5), `falseCompletionGuard` (default on) and `idleWake` (default on). The same controls appear on the plugin's settings page and on the plugin's panel for a lead conversation.
+打开方式是把 `lead.leadMode` 设为 `strict`；默认是 `advise`，只提醒不拦。`lead:` 块里还有 `maxDirectWrites`（默认 5）、`maxDirectFiles`（默认 3）、`maxOverridesPerTurn`（默认 3）、`maxConcurrentTeammates`（默认 2）、`idleNudgeMinutes`（默认 2）、`stallMinutes`（默认 5）、`falseCompletionGuard`（默认开）和 `idleWake`（默认开）。同样的控件出现在插件设置页和领队会话的插件面板上。
 
-The layer has limits worth stating. It acts only on a lead session of the `deep-ptc` preset; a conversation outside that preset gets nothing. In `advise` mode it is advisory — the ledger line is written and the call runs. And it cannot stop a model that ignores a denial reason and keeps retrying: the second identical attempt is treated as an explicit override, so a lead that insists eventually gets its way.
+这层的边界值得写明。它只作用于 `deep-ptc` 预设的领队会话；不在这套预设里的对话什么也拿不到。`advise` 模式下它是建议性的——账本行照写，调用照跑。它也拦不住一个不认拒绝理由、不断重试的模型：第二次完全相同的尝试会被当作显式覆盖，坚持到底的领队最终还是能做成。
 
-The counting rule was checked against a real recorded session: replaying its 4,526 lines through the fold gave 393 dispatches, 178 of them production work and 34 coordination, for a final streak of 49 rather than the 486 the old transport-based rule reported. The unit tests pin the rules that replay exposed.
+计数规则拿一份真实会话日志核对过：把它的 4526 行重放进折叠，得到 393 次派发，其中 178 次是生产操作、34 次是协调动作，最终连续数是 49，而不是旧规则按传输层报出的 486。重放暴露出的是哪几条规则，已经由单元测试钉住。
 
-## Night shift: it keeps working after the user goes to bed
+## 按“一切皆插件”做的进一步能力
 
-Deep sleep mode already lets a conversation run for many rounds, but it needs a human to answer a question batch and then click start on a confirmation card, so nobody can leave it running overnight. The night shift removes both of those: the user says 开跑夜班 in the conversation with a checklist, the lead calls `deep_night action=start`, and from then on the host's own goal-round driver keeps starting turns.
+### 1. 预设与工具的动态读取
 
-| Piece | What it does |
+运行时读取宿主正在发布的官方 PTC 声明，官方行原样继承；仅替换 persona、执行组、可达性守卫、job 与提问包装。在设置变更时、以及每个深度PTC对话创建或恢复之前确认一次声明，仅在声明或配置变化时重建，不再定时轮询；声明读不到/解析失败才用随包快照并记录日志。官方升级后无需为本模式发版即可继承新工具；新建会话使用新版，已有会话不强制切换。
+
+### 2. 创造模式工具的灵活加入
+
+侧栏的「深度创造模式」可为新会话加载官方创造工具和开发资料。插件开发包可以在复制了当前环境的虚拟 DSH 中测试，详见下文的「深度创造模式与独立插件预览」。
+
+### 3. 适配 dsh-go 的界面控制
+
+屏幕控制工具留在初始 PTC SDK，不收进按需目录，失败后也不隔离。识别依据是工具自己的 `resident` 标记、`dsh-go/view`、名称或提供者标记；不声明 dsh-go 自己的槽位，也不替换它的设置表单。工具状态控件投影失败时留空，不拆输入区或屏幕控制界面。
+
+### 4. 扩展不同环境的适应范围
+
+支持 WSL Bash、PowerShell（含 5.1 与 7 的可执行文件选择）、Zsh、原生 Bash。只对本模式生效，不改全局 shell；沙箱、审批和进程管理仍用官方实现。WSL 目前仅支持宿主已授权的 `danger-full-access`。
+
+### 5. 外部插件工具与工作流
+
+这是深度 PTC 的核心接口：外部插件按自己的契约发布工具，深度 PTC 负责发现、按需加载、隔离故障，并在失败时回到官方 PTC。外部插件需支持当前宿主，并在 `deep-ptc` 作用域中发布工具；深度 PTC 不把任何插件写成依赖，也不替换执行器。
+
+通过 `composedPreset` 查询预设的第三方插件使用同一套兼容规则。以实测的 dsh-ops 为例，它只认 `minimal/standard/ptc/cordis`，所以在深度 PTC 会话里收到兼容 ID `ptc`，宿主实际挂载的仍是 `deep-ptc`。只有能明确归属的外部工具才会进入故障隔离。
+
+### 6. Skill 与工具的读取流程优化
+
+对话正文中可展开 Skill 上下文卡片：只列当前仍加载、未关闭的 Skill，用户决定下一轮继续保留还是移除。
+
+先搜摘要，再加载完整 schema：默认每页 6 项、最多 8 项；完整 schema 每次最多 6 个、总预算 16 KB；最多保留 12 个近期选择。故障按对话隔离：明确不可用立即禁用；临时错误连续 3 次才禁用，成功一次清零；参数错误、权限拒绝、业务失败不算故障；一键重载只清当前对话。Skill 两阶段：目录只查元数据与权限，正文交给官方 `skill` 工具，检索不读正文。
+
+安装插件，在 **设置 → 深度 PTC** 选择执行环境，然后新建会话并选择 **深度 PTC 模式**。
+
+## 夜班：用户去睡了，活还在往前走
+
+深度睡眠模式已经能让一个会话连续跑很多轮，但它要人回答一批问题、再点一次确认卡上的「开始」，所以没人能把它留在夜里。夜班把这两步都去掉：用户在对话里说「开跑夜班」并给出清单，领队调用 `deep_night action=start`，之后由宿主自己的目标轮驱动一轮接一轮。
+
+| 部件 | 作用 |
 | --- | --- |
-| The gate | start is refused unless the user spoke in this turn (`user/message` with `source.kind === 'user'`). A goal round starts from `source.kind === 'goal'`, so a shift can never extend itself |
-| The checklist | start requires an objective and a non-empty checklist; `deep_night action=check done=cN` ticks an item, and the closing report counts ticks |
-| The contract | While a shift runs the system prompt says: do not ask, do not wait for confirmation, decide and record with `action=note`, leave verifiable output every round, start from the first unfinished item |
-| The budgets | Wall clock (default 8 hours), goal rounds (default 60), three consecutive rounds with no production call, the same error three times — checked on every pre-step, never on the model's judgement |
-| The stop | Hitting a budget pauses the goal, writes the closing report, delivers it to the conversation and tells the model to report it and wait |
-| The anchor | While a shift runs, the `【LEAD LEDGER】` block carries one more line - 夜班：进行中，剩 N 分钟、第 X/Y 轮，清单 D/T - so a compaction mid-shift cannot leave a model that no longer knows it may not ask questions |
+| 点火闸门 | 用户这一轮没说话时 start 一律拒绝（`user/message` 且 `source.kind === 'user'`）。目标轮从 `source.kind === 'goal'` 开始，所以夜班无法给自己续命 |
+| 清单 | start 必须带 objective 和非空清单；`deep_night action=check done=cN` 打勾，收工报告按打勾算完成度 |
+| 守则 | 夜班期间系统提示写明：不要提问、不要等确认、自己定并 `action=note` 记下理由、每轮留可验证产出、新轮先接第一件没做完的事 |
+| 预算 | 墙钟（默认 8 小时）、轮数（默认 60）、连续 3 轮无生产操作、同一个错重复 3 次——每个 pre-step 都查，不靠模型自觉 |
+| 收工 | 命中预算就暂停目标、写收工报告、投递到会话，并让模型先把报告讲给用户再等下一班 |
+| 锚点 | 夜班期间 `【LEAD LEDGER】` 会多一行——夜班：进行中，剩 N 分钟、第 X/Y 轮，清单 D/T——所以夜里中途压缩也不会留下一个不知道自己不能提问的模型 |
 
-The closing report names how long and how many rounds it ran, why it stopped, which items landed and which did not, what was decided on the user's behalf, and which errors remain. Nothing about the shift is time-of-day based: it starts when asked and stops when a budget runs out, so an afternoon shift and an overnight one behave the same way.
+收工报告写明跑了多久多少轮、因为什么收工、清单完成几项、没做完的是哪些、夜里替你定了哪些主意、还剩哪些报错。夜班与钟点无关：叫它就跑，预算用完就停，下午开的一班和熬一夜的一班行为一致。
 
-## Built for “everything is a plugin”
+## Skill 上下文卡片（1.8.5）
 
-### 1. Dynamic preset and tool loading
+对话正文中的 Skill 卡片可随时展开，只列出**当前仍在上下文中、且没有被关闭**的 Skill，不列全量 Skill 目录。每项包含名称、描述和滑动开关，默认是开；顶部有“全部保留 / 全部关闭”，标题下会提示有几个将在下一条消息后移除。超过 4 个时折叠，可展开全部。卡片只出现在最新一轮，不会在历史轮次里重复。
 
-Read the running host's official PTC declaration and inherit its rows as they are; only the persona, execution group, reachability guard, job wrapper and question wrapper are replaced. Rebuild only when the declaration or settings change, checked when settings change and once before each Deep PTC conversation is created or resumed, with no polling timer; fall back to the bundled snapshot with a warning if it cannot be loaded, parsed or derived. An official upgrade can add tools without a release of this preset; existing sessions are not forcibly switched.
+- 开关只改变下一轮的选择，发送下一条消息时固定；新 turn 的第一个模型步骤前生效。
+- 保留的 Skill 正文继续留在上下文，不重载；关闭的 Skill 把 tool result 正文替换成一句占位，持久日志和人类 transcript 仍保留完整原文。
+- 关闭并移除后，该 Skill 不再出现在后续卡片中，直到模型重新加载它。
+- 模型如果在新任务中确实需要它，重新调用 `skill` 即可；卡片会随即重新列出。
+- 卡片状态在插件根部注册，因此升级后已有的 Deep PTC 会话也会从历史事件重建，不需要新建会话。
+- 卡片会跟踪官方 `skill` 工具直接加载，以及 `run_code` 内 PTC 子调用加载的 Skill；后者通常只进入程序而非模型上下文，关闭时只从卡片移除，不重写程序输出。`/name` 注入暂不纳入。
+- 切换开关不会在对话里留下命令回显（会话日志仍记录这次操作）；只有切换失败时，原位显示一行错误。
 
-### 2. Flexible creative-mode tools
+## 对话卡片（1.9.9）
 
-Enable Deep creative mode from the side panel for new sessions to access the official creative tools and developer resources. Test candidate packages in a virtual DSH that copies your environment, as described below.
+模型用 `ui_card` 工具在对话正文中展示卡片。卡片是**组合出来的**，不是从固定模板里挑：页头（标题、副标题、图标、状态色）+ 最多 6 个块 + 脚注 + 最多 4 个按钮，任何组合都合法，模型可以随时为新情况创造新卡片。
 
-### 3. dsh-go screen-control adaptation
+- **展示块**：`stats` 指标卡、`rows` 键值行、`progress` 进度条、`bars` 条形图、`line` 折线图（悬停显示数值）、`donut` 环形图、`steps` 步骤/时间线、`table` 表格、`tags` 标签、`text` 段落、`callout` 提示。
+- **交互块**：`choice` 选项（单选或多选，可预选推荐项）、`field` 时间/日期/数字输入。
+- **排版**：多张卡片排成网格，两张并排或三张一行，窄窗口自动堆叠。同一轮里连续发出、中间没有回复文字的展示卡归为一组并自动配对；半宽可容纳 4 个数字块、6 行或 280 字，表格和长折线占整行。也可以用 `size`（full / half / third）指定。同一张卡再次展示时，组内只保留最新版本。
+- **按钮**：`run` 在宿主上真正执行（删除定时任务，或在**你选的执行环境**里运行一条命令）；`reply` 把用户的选择作为下一条消息发给模型；两者可同时使用。按下任一按钮，卡片立即结算并显示结果，按钮不再可点；需要再执行一次时，模型会重新发一张卡片（`keep` 已废弃并被忽略）。
+- **安全**：命令里的 `{name}` 只能由时间、日期、数字和卡片自己声明的选项值填充，任意文本到不了命令行；服务端会再次校验。危险操作用 `danger` 样式。
+- **模型面**：回答和按钮选择以 `[Card answer: id «标题»]` 加 `问题 id = 值 «你看到的文字»` 的格式送达模型；工具返回值不含尺寸、色调等展示字段。
+- **设计**：展示卡、提问卡、任务卡和特点卡片共用一套外壳（图标、小标题、标题、状态胶囊、底栏），按颜色区分：提问蓝、任务绿、特点卡片橙。跟随宿主明暗主题；图表配色经过色盲安全校验，每个数值都直接印出，不只靠颜色表达。需要互动的卡片即时出现、同时可操作，处理结果留在原轮次。
 
-Screen-control tools stay in the initial PTC SDK, are not moved on demand, and are not quarantined on failure. Recognition uses the tool's own `resident` mark, `dsh-go/view`, its name or its provider mark. Deep PTC does not claim dsh-go's slots or replace its settings form; if the tool-state projection fails, that control stays empty without tearing down the composer or screen-control UI.
+插件原有三个卡片 Skill。`deep-ptc-cards` 说明卡片接口，`deep-ptc-card-examples` 提供开发场景模板，`deep-ptc-project-cards` 说明如何维护项目设置、提案和记录。
 
-### 4. Wider execution environments
+深度 PTC 会话另有十一个按需 Skill：DSH 操作导航、本地 Web 交互验证、前端设计与实现、界面视觉设计、原始资料检索与核验、办公交付、科学图表、Windows 与 WSL、DSH 插件开发、虚拟 DSH 测试和工具评测。前端、视觉设计、资料核验、办公交付和科学图表五篇分别附带可运行的 HTML 界面、明暗变量与组件示例页、网页段落定位器、Excel 与 Word 生成器、SVG 与结果卡片生成器。资源随插件发布，宿主在加载 Skill 时提供文件目录。
 
-WSL Bash, PowerShell (including discovered 5.1 and 7 executables), Zsh and native Bash are supported. The choice applies to this preset only and does not change the global shell; sandbox, approval and process management stay official. WSL currently requires the host-authorized `danger-full-access` mode.
+## 特点卡片（1.9.9）
 
-### 5. External plugin tools and workflows
+项目的长期设定与记录，保存在工作区根目录的 `PROJECT-CARDS.md`。它和 AGENTS.md 一样存在工作区里，其他 AI 工具会把它当作普通文档阅读。每个 DSH 工作区各用根目录下的这一份：嵌套工作区不会继承父工作区的卡片，写入也只落在自己的根目录；只有宿主没有工作区服务时才会向上查找。
 
-This is the core interface: external plugins publish tools under their own contract; Deep PTC discovers them, loads them on demand, quarantines failures per conversation and falls back to official PTC. Extensions must support the installed host and publish into the `deep-ptc` scope; Deep PTC does not depend on any specific plugin or replace the executor.
+- **每次请求读取当前文件**：工作区内的 DSH 对话会在系统提示词中看到 `PROJECT-CARDS.md` 的当前内容。用户批准的设定在项目文档中优先。对话历史中曾引用的版本属于历史记录。非深度 PTC 对话通过项目卡片功能只读。
+- **四类卡片**：
+  - **项目设定**（R 编号）：由你维护，按技术与环境、代码规范、约束与禁止、协作流程、产品与需求、其他分类。模型只能提出修改提案，你批准后才生效。
+  - **已实现功能**（F 编号）：由模型记录已验证行为、入口和可用的验证方式。改新功能前先检查相关 F，明确要保留的行为并做回归验证。你可以对记录提出质疑，由模型核实后修正。
+  - **用户要求**（Q 编号）：由模型记录你提出过的长期要求及状态（生效 / 已满足 / 被替代）。模型用它对照新请求，发现冲突时会先问你。
+  - **已完成任务**（T 编号）：本次任务完成或放弃时自动记入，写明标题、一句话结果和日期，整个工作区共享，保留最近 1000 条。模型读到最近 100 条。
+- **特点卡片页**：在深度 PTC 会话的「对话 / 轨迹 / 统计」旁边。最上面是这个对话的本次任务和整个工作区的过往任务。可以分类查看、编辑、提交；提交前可勾选让模型润色（模型润色后以提案形式交给你批准）。也可以查看历史版本并回滚，批准或拒绝提案，对模型记录提出质疑。每次提交、批准、回滚都会自动发消息告诉模型。
+- **开局**：启用特点卡片的深度 PTC 会话里，只要项目缺少设定卡，模型就应在首条回复中主动问一个具体问题，或提供有依据的草稿请你确认。在主对话发起时，提案直接在对话里审批。从特点卡片页发起引导也会打开主对话。旧会话中已有引导助手的提案也可在主对话处理。
+- **编辑保护**：提交、删除和回滚会比较打开时的文件版本。发现外部更新时保留草稿，可查看当前内容并合并。插件只更新自己管理的行，历史和待批准的提案存于 `$DSH_HOME/storages/deep-ptc-project-cards.json`。
+- 在 **设置 → 深度 PTC → 卡片** 里可以分别关闭对话卡片和特点卡片（默认都开启）。
 
-Third-party plugins that query `composedPreset` share the same compatibility rules. The tested dsh-ops package recognises only `minimal/standard/ptc/cordis`, so its query receives `ptc` in a session that DSH mounts as `deep-ptc`. Quarantine applies only to tools attributed to external providers.
+## 任务卡（2.1.0，2.4.0 起有完整生命周期）
 
-### 6. Leaner skill and tool loading
+用户发的消息常常是目标、限制、背景和客套话混在一起，还分散在好几轮里。任务卡把它们整理成一张对话级的卡片：你看到清晰的卡片，模型读到干净、带编号的上下文。
 
-The transcript includes a collapsible skill context card that lists only the skills still loaded and not closed, so the user decides what stays for the next turn.
-
-Search summaries first, then load full schemas: six entries per page by default (maximum eight), up to six schemas within a 16 KB budget per load, and up to twelve recent selections. Quarantine persists with the conversation: clear unavailability blocks immediately; temporary failures need three in a row and a success clears the count; wrong arguments, denial and normal business failures are not tool failures; one reset clears only the current conversation. Skills load in two stages: discovery reads metadata and invocation permission only; the official `skill` tool loads the body.
-
-Install the plugin, choose an environment under **Settings → Deep PTC**, and select **Deep PTC Mode** for a new conversation.
-
-## Skill context card (1.8.5)
-
-A collapsible card in the chat transcript lists only the skills that are **still in context and not closed** — not the whole skill catalog. Each row shows the name, description and a switch, on by default; the card also offers **Keep all / Close all** and says how many skills leave after the next message. More than four rows fold behind “Show all”. Only the latest turn shows the card.
-
-- A switch changes the next turn only. It is fixed when you send the next message and applied before the first model step of that turn.
-- A kept skill stays in context without a reload; a closed skill has its tool-result body replaced with a short marker, while the durable log and human transcript keep the original text.
-- A closed skill disappears from later cards until the model loads it again.
-- If a new task really needs it, the model calls `skill` again and the card lists it immediately.
-- The state is registered at the plugin root, so an existing Deep PTC session also rebuilds it from history after an upgrade; no new session is required.
-- The card tracks skills loaded directly through the official `skill` tool and skills loaded by a PTC inner call inside `run_code`. The latter usually reach the program rather than the model context, so closing one only removes it from the card, not from program output. `/name` injections are not covered yet.
-- A switch leaves no command row in the conversation (the session log still records it); only a failed switch shows a short error line in place.
-
-## Conversation cards (1.9.9)
-
-The model posts cards in the chat transcript with the `ui_card` tool. Cards are **composed**, not picked from fixed templates: a header (title, subtitle, icon, state tone), up to 6 blocks, a note and up to 4 buttons. Any combination is valid, so the model can create a new card for any situation.
-
-- **Display blocks**: `stats` tiles, `rows`, `progress`, `bars`, `line` (with a hover tooltip), `donut`, `steps` (checklist or timeline), `table`, `tags`, `text`, `callout`.
-- **Interactive blocks**: `choice` (single or multiple, with a preselected recommendation) and `field` (time, date or number).
-- **Layout**: cards form a grid, two side by side or three in a row, stacking in narrow windows. Display cards posted back to back in a turn with no reply text between them form one group and pair automatically; a half holds 4 stat tiles, 6 rows or 280 characters, while tables and long charts take the full width. `size` (full / half / third) sets a width explicitly. A card shown again keeps only its newest version in the group.
-- **Buttons**: `run` really runs on the host (deletes scheduled tasks, or runs one command in **your selected execution environment**); `reply` sends the user's choice to the model as their next message; a button can do both. Every button settles the card and shows the outcome, so a pressed button cannot be pressed again; when the action is needed again, the model posts a new card (`keep` is deprecated and ignored).
-- **Safety**: `{name}` placeholders in a command are filled only from times, dates, numbers and option values the card declared, so free text never reaches a shell; the server validates them again. Destructive buttons use the `danger` style.
-- **Model view**: answers and button choices reach the model as `[Card answer: id «title»]` followed by `question id = value «the words you saw»`; tool results carry no presentation fields such as size or tone.
-- **Design**: display, question, task and project cards share one shell (icon, kicker, title, status pill, footer), coloured by family: blue questions, green tasks, orange project cards. It follows the host's light and dark themes; the chart palette is validated for colour-vision deficiency and every value is printed, so colour never carries meaning alone. Interactive cards appear as soon as they are requested and all pending ones can be answered at once.
-
-Three card skills cover the interface (`deep-ptc-cards`), development templates (`deep-ptc-card-examples`), and project settings and proposals (`deep-ptc-project-cards`).
-
-Deep PTC sessions add eleven on-demand skills: DSH operations, local web testing, frontend design, interface visual design, primary-source research, Office delivery, scientific figures, Windows and WSL, DSH plugin development, virtual DSH testing and tool evaluation. Frontend design, visual design, primary-source research, Office delivery and scientific figures include a working HTML form, a light/dark variables and components page, a source passage locator, an Excel/Word report generator, and a measurement-to-SVG and card generator. The skill loader supplies the directory containing their examples.
-
-## Project cards (1.9.9)
-
-The project's standing rules and records, kept in `PROJECT-CARDS.md` at the workspace root. Like AGENTS.md it lives in the workspace, and other AI tools read it as plain documentation. Each DSH workspace uses its own file at its root: a nested workspace neither inherits its parent's cards nor writes into them; only a host without a workspace registry searches upward.
-
-- **Current file on each request**. The system prompt includes the current `PROJECT-CARDS.md` for DSH conversations in the workspace. User-approved settings take precedence among project documents. Earlier copies quoted in the conversation are historical. The project-card interface is read-only in other modes.
-- **Four kinds**:
-  - **Setting cards** (R ids) are yours, grouped as stack and environment, code conventions, constraints, workflow, product and other. The model can only propose changes, which take effect once you approve them.
-  - **Implemented features** (F): the model records verified behavior, its entry point and relevant checks. Before changing related code, it reads these entries and retests existing behavior affected by the change. Users can question records for the model to verify and correct.
-  - **User requirements** (Q ids) record the lasting requirements you have stated, with their status (active / done / superseded). The model checks new requests against them and asks you first when they conflict.
-  - **Completed tasks** (T ids) are recorded automatically when a task brief is completed or given up, with its title, a one-line outcome and the date. They are shared by the workspace, the newest 1000 are kept, and the model reads the newest 100.
-- **The Project cards view** sits next to Chat / Trajectory / Stats in Deep PTC sessions. It opens with this conversation's task and the workspace's past tasks. You can browse cards by group, edit and submit them, or tick a box to have the model polish your edit first (it comes back as a proposal for you to approve). You can also browse history and roll back, approve or reject proposals, and question the model's records. Each submit, approval and rollback sends the model a message.
-- **Getting started**: when project cards are enabled and a project has no setting cards, the model should initiate setup in its first visible reply with a specific question or grounded draft. Setup started in chat offers approval in that chat. Starting setup in the Project cards panel opens the main chat. Proposals from an existing setup guide also appear there. A reply steers its current task.
-- **Edit protection**. Submit, delete and rollback check the file version from when the edit began. On a conflict, the editor keeps the draft and offers to merge it with the current content. Writes preserve Markdown outside the managed lines. History and proposals live in `$DSH_HOME/storages/deep-ptc-project-cards.json`.
-- Under **Settings → Deep PTC → Cards** you can switch off conversation cards and project cards separately (both on by default).
-
-## Task brief (2.1.0, full life cycle since 2.4.0)
-
-People write the way they talk: goals, limits, background and pleasantries in one message, spread over several turns. The task brief files them into one conversation card: you see a clear card, the model reads clean, numbered context.
-
-- **Five sections**: goals G, constraints C, acceptance A, context K, open questions O. One fact per item, in your language, each fact once.
-- **Sources**: an item that restates you carries your words as a quote, checked against your message or card answer; a made-up quote is refused. Implicit needs the model infers are marked inferred and checked with you before it relies on them.
-- **Coverage**: each message is checked clause by clause. Text neither quoted by an item nor marked as carrying no task content shows on the card as unfiled text and goes back to the model to file.
-- **Item by item**: one filing is asked in a single chat card: set as written, leave out, or Other to send it back for a redraft. The next item appears in place, and "Set all the rest as written" confirms the remainder. The settled review folds to one line. The model cannot reword or drop items you confirmed.
-- **In progress**: the confirmed task sits above the composer beside the host plan, as one line with acceptance progress that opens the plan. Tick goals and acceptance items, edit, remove or add items there.
-- **Complete and archive**: the model calls `task_brief complete` after checking every acceptance item, or you press Complete and archive / Give up task. The task is recorded in the project cards as a completed task, a foldable receipt stays in the chat, and the brief empties for the next task. Archiving is not deleting: the items stay in the receipt and the session log.
-- **Condensing**: when a review closes, its filed messages are automatically replaced in the model's context with a stub listing their items and repeating unfiled text verbatim; nothing condenses while the review is still open. Cards created before this change still show Confirm and condense. The original event is kept and the chat is unchanged; Restore original undoes it. Condensing recomputes the prefix cache after that message once, so it pays most for long messages condensed early.
-- **What the model reads** (a context snapshot appended when it changes):
+- **五个分区**：目标 G、约束 C、验收 A、背景 K、待确认 O。每条一句话，用你的语言，同一件事只记一次。
+- **出处**：复述你的条目带你的原话引文。插件核对引文确实出现在你的消息或卡片回答里，编造的引文会被拒绝。模型推断出的隐含需求标「推断」，依赖前要和你确认。
+- **覆盖检查**：每条消息按分句检查。既没被条目引用、也没被标为无任务内容的部分，作为「未归档原文」显示在卡片上，并返回给模型补齐。
+- **逐条确认**：一次整理出的条目在对话里的同一张卡上逐条询问：按此设置、不设置，或「其他：填写我的想法」退回重拟。确定后下一条立刻在原处出现，「其余全部按此设置」可一次确认剩下的。审批结束后卡片收成一行摘要。确认过的条目模型不能改写或删除。
+- **进行中**：确认后的任务显示在输入框上方、与计划同一位置：一行写明当前任务和验收进度，展开就是规划。目标和验收项可以勾选完成，也可以修改、删除和添加条目。
+- **完成与归档**：模型核对并勾完验收后调用 `task_brief complete`，你也可以点「完成并归档」或「放弃任务」。任务记入特点卡片的「已完成任务」，对话里留一张回执（可收成一行），任务卡清空，迎接下一个任务。归档不是删除：条目留在回执和会话记录里。
+- **精简上下文**：审阅关闭即自动把已整理的原话在模型上下文里换成替身，替身列出对应条目，并逐字保留未归档原文；审阅中途不会提前精简。本次改动之前建立的任务卡仍保留「确认并精简上下文」按钮。原话事件不删除，聊天照常显示；「恢复原文」可以撤销。精简会让该消息之后的前缀缓存重算一次，原话越长、越早精简越划算。
+- **模型看到的样子**（每次变化时追加的上下文快照）：
 
   ```
   # Task brief (rev 4) — this conversation's current brief; it replaces earlier task brief snapshots
@@ -326,123 +326,125 @@ People write the way they talk: goals, limits, background and pleasantries in on
   - A1 [confirmed] 给一张按时间排好的表格
   ```
 
-- Switch it off under Settings → Deep PTC → Cards.
+- 可在 设置 → 深度 PTC → 卡片 关闭。
 
-## Panel, settings page and visual effects
+## 面板、设置页与界面特效
 
-The Deep PTC mode label, settings, and conversation UI switch between Chinese and English with DSH **Settings → General → Language**. Every entry point uses an official DSH extension point; the plugin changes no host layout and registers no keyboard shortcuts.
+Deep PTC 的模式名称、设置页和会话界面会随 DSH「设置 → 通用 → 语言」在中文和英文之间切换。所有入口都使用 DSH 的官方扩展点，不改宿主布局，也不注册快捷键。
 
-- **Settings → Deep PTC**: execution environment and shell; under Cards, the conversation cards, project cards and task brief switches; Skills, which lists every skill from this plugin and from DSH with a per-skill model-visibility switch; under Appearance, the visual effects switch and the capsule position (the effects switch lives only here, not in the side panel); copyable diagnostics to attach to interface bug reports.
-- **Skill management**: Settings → Deep PTC → Skills lists every skill this plugin and DSH can load, labelled by source (plugin, DSH, project, user). Turning off "model visible" removes the skill from the model's catalog and makes the skill tool refuse it by name; typing /skill-name in a message still loads it explicitly. Instructions already in context stay until the task card's release action removes them. The list lives per profile under $DSH_HOME/storages/deep-ptc-skills/.
-- **The Deep PTC panel beside the conversation** is open by default when there is room. It follows the conversation width and hides under a fullscreen native sidebar. On narrow screens the bottom capsule expands it.
-  - **Execution environment**: WSL, PowerShell, native Bash or Zsh, for newly created Deep PTC sessions.
-  - **Deep creative mode**: the switch, and the Virtual DSH card with its status, startup steps and Start / Open in sidebar / Stop.
-  - **Compact by default**: an empty section takes one line, and explanations are hover tooltips.
-  - **Order**: hover a section and drag the handle at its top left to reorder the environment, Deep creative mode, project cards, subagents, jobs, output files, SSH and tool state (or focus the handle and press ↑ ↓); the order is kept per browser.
-  - **Subagents**: the state indicator and name on the left, with duration at the right of the same row; a row opens that subagent's chat in the official right sidebar.
-  - **Background jobs**: six positions, up to five active jobs first and up to three finished jobs; overflow folds into one expandable row.
-  - **Output files**: files this conversation wrote or delivered, newest first; click to open the file in DSH's native preview. Three positions are available, with overflow folded into one of them. The rule matches DSH's own deliverables card and also counts files written from `run_code`.
-  - **SSH connections**: hosts this conversation reached, with their outcome, and the host aliases in `~/.ssh/config`.
-  - **Tool state**: "OK" with a Reload link in its header (it reloads all tool states), and the failed external tools when there are any.
-- **The capsule** shows the environment, subagent count and tool notices, and toggles the independent side panel. Its position is a setting (Settings → Deep PTC → Appearance): auto, below the composer, in the composer toolbar, or hidden. Auto uses the toolbar beside dsh-claude-style so a one-row composer stays one row. When hidden, open the panel from the Deep PTC tab on the right sidebar.
-- **Panel location**: choose Beside conversation or Sidebar under Settings → Deep PTC → Appearance. In Sidebar mode the whole panel lives in the Deep PTC tab of the right sidebar and the capsule opens it; with dsh-better-sidebar installed it opens as one of its pages and can also go in its bottom workbench.
-- **Panel width**: drag the panel's left edge, or focus it and use the arrow keys (Shift for larger steps) or Home/End; a double click restores 280px. The width is remembered, from 240 to 640px, and a docked panel leaves at least 540px for the conversation.
+- **设置 → 深度 PTC**：执行环境与 Shell；「卡片」里的对话卡片、特点卡片与任务卡开关；「Skill 管理」（列出插件内置与 DSH 已装的 skill，逐个设置「模型可见」）；「外观」里的界面特效开关与胶囊位置（特效开关只在这里，不在侧边面板）；可复制的诊断信息（反馈界面问题时附上）。
+- **Skill 管理**：设置 → 深度 PTC → Skill 管理 列出插件内置与 DSH 已装的全部 skill，按来源标注（插件内置 / DSH / 项目 / 用户）。关闭某个 skill 的「模型可见」后，模型看到的 skill 目录不再包含它，skill 工具按名加载也会被拒绝；你在消息里自己写 /skill-name 仍可显式加载。已经加载进上下文的正文不会因此消失（那是任务卡里「移出上下文」的职责）。名单按 profile 保存在 $DSH_HOME/storages/deep-ptc-skills/。
+- **对话侧边的「深度 PTC」面板**。空间充足时默认显示，并随对话区尺寸调整。原生侧栏全屏覆盖对话时会隐藏，窄屏可通过下方胶囊展开。
+  - **执行环境**：WSL、PowerShell、原生 Bash 或 Zsh，对之后新建的深度 PTC 会话生效。
+  - **深度创造模式**：开关，以及「虚拟 DSH 环境」卡片：状态、启动步骤，和「启动 / 在侧栏打开 / 停止」按钮。
+  - **默认紧凑**：空的分区只占一行，说明文字改为悬停提示。
+  - **排序**：把鼠标移到各部分左上角，拖动手柄即可调整执行环境、深度创造模式、特点卡片、子代理、后台任务、输出文件、SSH、工具状态的上下顺序（也可聚焦手柄后按 ↑ ↓），顺序按浏览器保存。
+  - **子代理**：状态指示与名称在左，用时在同一行的最右侧；点击在官方右侧栏打开该子代理的对话。
+  - **后台任务**：最多六个位置，运行中优先且最多五条，已结束最多三条，超出部分合为一条可展开记录。
+  - **输出文件**：本会话写入或交付的文件，最新的在前；点击通过 DSH 原生文件预览打开对应文件。最多三个位置，超出时折叠占一个位置。规则与 DSH 官方的交付卡片一致，并包括 `run_code` 里写入的文件。
+  - **SSH 连接**：本会话连接过的主机（成功或失败）与 `~/.ssh/config` 中的主机别名。
+  - **工具状态**：标题行显示「正常」和「重载」链接（重载所有工具状态），以及调用失败的外部工具（如有）。
+- **小胶囊**显示执行环境、子代理数和工具提醒，点击展开或收起独立的侧边面板。位置可在「设置 → 深度 PTC → 外观」中选择：自动、输入框下方、工具栏或隐藏。「自动」在 dsh-claude-style 下放进输入框工具栏，紧凑的输入框保持单行。隐藏后，可从右侧栏的「深度 PTC」页签打开面板。
+- **面板位置**：「设置 → 深度 PTC → 外观」里选「对话区侧边」或「侧边栏」。侧边栏模式下整个面板在右侧栏的「深度 PTC」页签里，点胶囊即打开；安装 dsh-better-sidebar 时作为它的页面打开，也能放进它的底部工作台。
+- **面板宽度**：拖动面板左边缘调整；也可以聚焦左边缘后用方向键（按住 Shift 步长更大）或 Home/End 调整，双击恢复 280px。宽度会被记住，范围 240–640px；停靠时对话区至少保留 540px。
 
-Visual effects apply **only while the conversation on screen is a Deep PTC session**, and only on the composer, send button, message bubbles, reply typography and session rows. They never rewrite the host's colour tokens or fonts, so switching conversations does not restyle the whole page: a hairline on the focused composer, a blue gradient send button, soft blue user bubbles, pointer spotlight, click ripple, a magnetic send button; while running, a glowing composer, a send-button ring and sparks rising in the chat transcript.
+界面特效**只在当前显示的是深度 PTC 会话时生效**，且只作用于输入框、发送键、消息气泡、回复排版和会话行，不改写宿主的配色变量与字体，切换会话不会触发整页重绘：输入框聚焦细线、蓝色渐变发送键、淡蓝用户气泡、指针追光、点击涟漪、磁吸发送键；运行时输入框发光、发送键光环和对话正文中的光点。
 
-- Light rendering: effect styles target DSH's own stable attributes instead of measuring elements every frame; looping animations change only opacity or transforms; the spark canvas covers only the area around the composer at no more than 1.5 device pixels per CSS pixel and stops drawing when nothing moves or the window is hidden.
-- With an appearance plugin such as dsh-claude-style or dsh-refined-ui installed, effects start off; turning them on keeps your choice. The standalone dsh-refined-ui is never drawn twice.
-- Everything honours reduced motion.
+- 轻量渲染：特效样式直接作用于 DSH 自带的稳定属性，不再逐帧计算元素样式；循环动画只改变透明度或位移；光点画布只覆盖输入框附近，像素密度上限 1.5，无动画或窗口隐藏时停止绘制。
+- 检测到 dsh-claude-style、dsh-refined-ui 等外观插件时默认关闭特效；你手动打开后保留你的选择。dsh-refined-ui 运行时始终不重复绘制。
+- 全部遵循系统的“减少动态效果”。
 
 ## SSH
 
-The panel can copy a general SSH check command or DSH Go connection details. Normal SSH, SCP, SFTP and forwarding work uses OpenSSH. DSH Go can start managed `dsh web` on a POSIX remote host, or attach to an existing service on Windows. Use the actual service port and configure authentication in the client. Copying these details prepares information.
+深度 PTC 通过当前执行环境的 Shell 调用本机 OpenSSH 客户端连接外部主机，不另建传输。模型会收到本机客户端位置、`~/.ssh/config` 里的主机别名（只读取名称、地址、用户和端口，不读取密钥），以及使用规则：始终非交互（`BatchMode=yes`、连接超时），不打开交互式远程 Shell，不等待密码或主机密钥确认；认证失败时停下来告诉你，不换凭据、不关闭主机密钥校验；长时间远程任务转为后台任务。WSL 环境中 SSH 在发行版内运行，使用发行版自己的 `~/.ssh`。
 
-DSH allows a blank session to select another preset before its first turn starts. It locks that choice once a turn has started. Deep PTC command gates follow the host's current selection, which is also used by the UI.
+面板可复制常规 SSH 检查命令，也可按需复制 DSH Go 的连接资料。前者用于日常远程主机检查，SSH、SCP、SFTP 和端口转发仍采用 OpenSSH 的工作方式。DSH Go 可在 POSIX 远端托管启动 `dsh web`，Windows 远端使用连接已有服务的方式。端口以实际服务启动结果为准，认证在客户端配置。这里的复制按钮只准备资料。
 
-Deep PTC reaches external hosts through the local OpenSSH client in the selected environment's shell; it adds no transport of its own. The model is told where the client is, which host aliases `~/.ssh/config` defines (names, addresses, users and ports only, never keys), and how to use them: always non-interactive (`BatchMode=yes`, a connect timeout), no interactive remote shell, never waiting for a password or host-key prompt; on an authentication failure it stops and tells you instead of trying other credentials or disabling host-key checking; long remote work runs as a background job. In WSL, SSH runs inside the distribution with its own `~/.ssh`.
+DSH 允许尚未开始首轮的空白会话重新选择预设，首轮开始后会锁定。Deep PTC 的命令门禁读取宿主当前选择，与界面使用同一份状态。
 
-## 1.7.2: lightweight, on-demand tool orchestration
+## 1.7.2：轻量、按需、可恢复的工具调用层
 
-One tool/skill directory, `deep_ptc_tools`, coordinates discovery. Task operations still belong to external providers and the current official PTC tools.
+本版增加一个工具与 Skill 的目录入口 `deep_ptc_tools`，具体任务继续交给外部插件和当前官方 PTC 工具完成。
 
-- **Search summaries, then load definitions.** Local metadata search prefers external tools, then returns official candidates when no extension matches. Pages default to six entries (maximum eight); disclose up to six complete schemas within a 16 KB budget per load. Official tools stay available; up to twelve recent extension selections enter the host-generated PTC SDK on demand.
-- **Quarantine what is actually broken.** A tool that is clearly unavailable (a missing module or API, or a declared unavailable state) is quarantined at once; temporary and unexplained failures need three in a row, and a success clears the count. Wrong arguments or paths, denial, cancellation and normal results describing their own subject (such as a failed build) are not tool failures. Official tools are never quarantined, including those in the profile's root composition (such as `lsp` and `terminal_*`). After quarantine, execution is blocked in code and state persists with the session. Agent recreation, conversation restore and provider reload do not lift quarantine. Capture provenance and reset generation before dispatch; late pre-reset results cannot contaminate the new state. Empty results, normal pagination and ordinary nonzero command exits are not failures either.
-- **Finish the task; do not diagnose failed providers.** Correct wrong input and retry a temporary failure at most twice. Once a tool is quarantined, move promptly to a working equivalent or official fallback, with no probing, retrying or root-cause investigation. Read back only the task state necessary to avoid duplicate effects after a potentially partial mutation.
-- **Brief completion reporting.** The model lists failed tools and declared provider names at completion. The runtime also projects an expandable compatibility notice after a turn ends. Unknown ownership is reported as unknown, never inferred from a tool name.
-- **One-click reload.** “Reload all tool states” clears quarantine and on-demand selections for the current conversation without a model call or stopping running jobs. The user slash command `/deep-ptc-reset-tools` provides the same action. The tool state and this command are registered at the plugin root, like the skill card, so they work in an idle conversation too.
-- **Two-stage skill use.** Search the host's resolved, model-invocable skill metadata, then load the exact name with the official `skill` tool and follow its full instructions. Reuse instructions already in context. Discovery never reads skill bodies.
+- **先搜摘要，再加载定义。** 本地元数据检索优先返回外部工具，未找到匹配项时返回官方候选。默认每页 6 项，最多 8 项；完整 schema 每次最多加载 6 个、总预算 16 KB。普通官方工具继续可用，额外工具按需进入宿主生成的 PTC SDK，最多保留 12 个近期选择。
+- **确认损坏才禁用。** 工具明确不可用（如模块缺失、接口不存在、声明不可用）时立即禁用；临时错误和原因不明的失败连续 3 次才禁用，中间成功一次就清零。参数错误、路径错误、权限拒绝、取消，以及工具正常返回的业务结果（如“构建失败”）都不算工具故障。官方工具不参与禁用，包括配置根层的官方工具（如 `lsp`、`terminal_*`）。禁用后由程序拦截后续调用，故障记录随对话保存；切换 agent、恢复对话或重载插件不会自动解除。调用开始时捕获来源和状态代次，用户重载前的迟到结果不会污染新状态。普通空结果、分页续读和命令非零退出同样不算故障。
+- **任务优先，不查坏工具。** 输入有误就改正，临时错误最多重试两次；工具一旦被禁用，就尽快改用其他可用同类工具或官方工具，不再探测、重试或查根因。仅在写入或命令可能已部分完成时核查必要的任务状态，避免重复操作。
+- **完成时简报。** 模型结束任务时简短列出失败工具与已声明的插件来源；程序同时在回合结束后生成可展开的“工具适配提醒”。来源不明就列工具名，不猜插件身份或故障原因。
+- **一键重载。** “重载所有工具状态”仅清除当前对话的故障标记与按需加载选择；不调用模型，也不停止正在运行的任务。另有用户命令 `/deep-ptc-reset-tools`。工具状态和这条命令与 Skill 卡片一样在插件根部注册，闲置的会话里也能用。
+- **Skill 两阶段调用。** 目录只查询宿主已解析的技能元数据和调用权限；选中后使用官方 `skill` 工具加载正文并遵守完整指令，复用上下文中已有指令。检索不读取 Skill 正文。
 
 ```js
-// Inside the official run_code tool; discovery itself never executes a found task tool.
+// 在官方 run_code 中使用；这些操作本身不会执行搜索到的任务工具。
 const matches = await tools.deep_ptc_tools({ action: 'search', query: 'search files' });
-const loaded = await tools.deep_ptc_tools({ action: 'load', names: ['actual_tool_name'] });
+const loaded = await tools.deep_ptc_tools({ action: 'load', names: ['实际工具名'] });
 const skills = await tools.deep_ptc_tools({ action: 'skills', query: 'build test' });
-// Next use each actual tool schema, or the official skill loader for a selected skill.
+// 之后按返回的真实 schema 调用工具，或通过官方 skill 加载选定技能。
 ```
 
-Set `compactToolCatalog: false` under `deep-ptc-settings` to retain the full host SDK while keeping quarantine and reset. `toolCompatibility: false` disables the entire new layer. Optional `toolPreferences` still guide choices between existing tools.
+可在 `deep-ptc-settings` 设置 `compactToolCatalog: false` 保留完整宿主 SDK，故障禁用与重载机制仍工作。`toolCompatibility: false` 则停用整套新增调用层。`toolPreferences` 继续支持对已有工具的可选优先关系。
 
-Compaction only changes an untouched SDK section generated by the installed official renderer. Provider-owned/custom SDKs keep their own loaders. Extensions must support the host and publish into `deep-ptc`; this layer does not override hidden tools, authorization or an unloaded whole executor. Actual OPS/online-model end-to-end integration has not been performed.
+精简只作用于当前官方渲染器生成且未被其他插件改写的 SDK 段；插件自建 SDK 继续由其自身加载器管理。外部插件仍须支持当前宿主并在 `deep-ptc` 作用域发布工具；本层不会绕过工具隐藏、授权或接管被卸载的整个执行器。未进行实际 OPS/在线模型端到端评测。
 
 
 
-## Enforced reachability: no sleeping, always interruptible
+## 代码层强制：不休眠、随时可插话
 
-From 1.5.0, "don't sleep or wait" is enforced by plugin code, not just requested in the prompt:
+「不 sleep、不干等」不只写在提示词里，1.5.0 起由插件代码强制执行，由运行时执行以下已覆盖的规则：
 
-| Situation | What the code does |
+| 场景 | 代码行为 |
 | --- | --- |
-| A foreground command runs long | After **30 s** (configurable, 5–600) it moves to a background job and keeps running; a larger requested `timeoutMs` is capped |
-| You send a message while a command runs | The foreground wait ends within about 2 s, the command continues in the background, and the model reads your message; job completion still wakes it |
-| `job_output` waits on a job | Capped at 30 s, ends early when you send a message, and waiting again while your message is unread is refused |
-| The model writes `sleep 60`, `Start-Sleep 30` or `timeout /t 20` | Foreground pauses over 5 s are refused (`run_in_background` commands are exempt); short readiness loops such as `sleep 1` still work |
-| `setTimeout`, `setInterval` or `time.sleep` in a `run_code` program | Known waits over 5 s are refused; unresolved durations pass through; polling one running job more than 3 times in one program is refused |
-| `ask_user_question` | Replaced by immediate `ask_user` question cards while conversation cards are on (the current turn waits for your answer); with cards off it runs in timed mode: 120 s by default, at most 300 s, `-1` refused. An unanswered question becomes pending and your later answer arrives as a message; typing a reply instead of using the card ends the wait at once |
+| 前台命令跑得久 | 超过 **30 秒**（可配置 5–600）自动转为后台 job，命令不会被杀掉；模型请求更长的 `timeoutMs` 也会被压到这个上限 |
+| 命令运行中你发了消息 | 约 2 秒内结束前台等待，命令转入后台继续跑，模型立刻看到你的消息；job 完成后仍会自动唤醒模型 |
+| `job_output` 等待 job | 等待上限同为 30 秒；你一发消息就提前返回；你的消息未读时再次等待会被拒绝 |
+| 模型写 `sleep 60`、`Start-Sleep 30`、`timeout /t 20` | 前台超过 5 秒的暂停直接拒绝（`run_in_background` 的命令不受限）；`sleep 1` 这类就绪循环照常 |
+| `run_code` 程序里 `setTimeout`/`setInterval`/`time.sleep` | 仅拒绝能静态确认超过 5 秒的实际等待；未知时长放行；同一程序里轮询同一个运行中 job 超过 3 次也会被拒绝 |
+| `ask_user_question` | 开启对话卡片时由即时出现的 `ask_user` 提问卡片取代（本轮等待回答后继续）；关闭对话卡片时改为限时模式：默认等 120 秒，最多 300 秒，`-1`（无限等）被拒绝；超时后问题变为「待回答」，你之后的回答会作为消息送达；你不点卡片、直接打字回复，也会立刻结束等待 |
 
-These rules apply only to Deep PTC sessions. They rely on the desktop "busy Enter" setting being **steer**; with **queue**, messages wait for the whole turn to end.
+这些规则只作用于「深度PTC模式」会话，不影响其他模式。前提是桌面端设置里「忙碌时回车」为**插入当前任务（steer）**；若为排队（queue），消息会等整轮结束才送达。
 
 ```yaml
 - id: deep-ptc-settings
   config:
-    foregroundSeconds: 30   # foreground wait cap in seconds, 5-600
+    foregroundSeconds: 30   # 前台等待上限（秒），5–600
 ```
 
-## Choose an execution environment
+## 选择 WSL、PowerShell 或 macOS 工具
 
-Open **Settings → Deep PTC**, choose an environment, save, and create a new **Deep PTC Mode** session.
+安装并加载后，打开 **设置 → 深度 PTC**，选择执行环境并保存，再新建一个 **深度 PTC 模式**会话。
 
-| Selection | Host | Executor / tool |
+| 选项 | 宿主 | 实际执行方式 / 模型工具 |
 | --- | --- | --- |
-| Automatic | Windows / macOS / Linux | PowerShell on Windows, Zsh on macOS, Bash on Linux |
-| WSL Bash | Windows | Explicit `wsl.exe ... --exec bash -lc`, tool `bash` |
-| PowerShell | Windows | Official native PowerShell executor, tool `pwsh` |
-| Native Bash | Windows | An absolute path to `bash.exe`, such as the Niubash binary bundled with `dsh-ops` |
-| Zsh | macOS / Linux | `/bin/zsh -lc` on macOS; installed `zsh` on Linux; tool `zsh` |
-| Native Bash | macOS / Linux | Official Bash executor, tool `bash` |
+| 自动 | Windows / macOS / Linux | Windows 选 PowerShell，macOS 选 Zsh，Linux 选 Bash |
+| WSL Bash | Windows | `wsl.exe ... --exec bash -lc`，工具名 `bash` |
+| PowerShell | Windows | Harness 官方原生 PowerShell 执行器，工具名 `pwsh` |
+| 原生 Bash | Windows | 填写 `bash.exe` 的绝对路径，可使用 `dsh-ops` 随包的 Niubash |
+| Zsh | macOS / Linux | macOS 用 `/bin/zsh -lc`；Linux 用已安装的 `zsh`；工具名 `zsh` |
+| 原生 Bash | macOS / Linux | Harness 官方 Bash 执行器，工具名 `bash` |
 
-Unsupported choices are disabled according to the Host, not the browser OS, and rejected by the Host schema. Leave the WSL distribution blank for the Windows default or enter an installed name such as `Ubuntu`. Zsh must be installed when selected on Linux.
+不适用于宿主的选项会禁用，运行时配置也会拒绝这些选择。WSL 发行版留空时使用 Windows 默认发行版，也可填写 `Ubuntu` 等已安装名称。Linux 上选择 Zsh 前需要安装 Zsh。
 
-The selection changes the real executor, tool contract and environment instructions. Executors live in a preset-local `shell` realm, independent of the global shell and other presets. Settings register a new preset revision for new sessions. Existing sessions and background jobs retain their revision: create a new session to change environment safely.
+Windows 选择原生 Bash 时，可以填入 `<profile>/node_modules/dsh-ops/runtime/win32-x64/niubash/winuxcmd/bin/bash.exe` 的实际绝对路径。路径不可用时新会话保留官方 Shell。原生 Windows Bash 仅在宿主已授权的 `danger-full-access` 下执行，受限模式请选择 PowerShell。
 
-WSL source uses Linux/POSIX syntax, while file tools and `workdir` use Windows host paths. Distribution, cwd and source are distinct argv entries passed through `wsl.exe --cd`; no surrounding shell string is assembled. Login-shell configuration in the selected distribution controls Linux PATH and proxy setup. Windows environment variables are not all automatically exported into Linux.
+**选择会改变实际执行器和模型看到的命令语法，不只改工具名称。** 执行器隔离在本 preset 中，不修改全局 shell，也不影响其他 preset。保存设置后，新会话使用新版本；已有会话和后台任务继续使用创建时的环境。切换环境时请新建会话，避免同一任务中途换方言。
 
-### Sandbox behavior
+WSL 命令使用 Linux/POSIX 语法；文件工具和 `workdir` 仍用 Windows 宿主路径。执行器用 `--cd` 进入目录，发行版、目录和命令分别作为 argv 传递，不额外拼接 shell 字符串。WSL 内的 PATH、代理等由所选发行版的登录 shell 配置决定，Windows 环境变量不会全部自动变成 Linux 环境变量。
 
-Native PowerShell and the macOS/Linux shells use Harness sandbox, approval and process management. On Windows, WSL and native Bash require execution already authorized as `danger-full-access`. Choose PowerShell for confined Windows work.
+### 沙箱边界
 
-PowerShell, macOS/Linux Bash and Zsh can use a discovered executable. On Windows, native Bash accepts an absolute path to `bash.exe`, such as `<profile>/node_modules/dsh-ops/runtime/win32-x64/niubash/winuxcmd/bin/bash.exe`. If that path is unavailable, new sessions keep the official shell.
+原生 PowerShell 和 macOS/Linux 的 Shell 使用 Harness 的沙箱、审批和进程管理。Windows 的 WSL 与原生 Bash 仅在宿主已授权的 `danger-full-access` 下执行，受限模式请选择 PowerShell。
+
+选择 PowerShell、Bash 或 Zsh 时，可以指定本机已经发现的常见可执行文件。留空则沿用官方查找顺序。WSL 仍只选择发行版。所选文件不存在时记一条警告并回到自动。PowerShell 的选择写入官方执行器的 `pwshPath`。Bash 和 Zsh 只改启动参数。
 
 
-### The selection holds on every execution path (1.9.9)
+### 环境选择对所有执行路径生效（1.9.9）
 
-- Card buttons use the shell tool, working directory, sandbox and approval policy of the current session. Confined WSL calls are refused. After a 30-second foreground wait, the host may return a managed background job ID.
-- Safe mode used to fall back to the whole official composition, which is PowerShell on Windows. It now keeps the selected WSL/Bash/Zsh unless the failure is in the execution rows themselves.
-- The WSL instructions now say to work with Linux tools inside WSL by default and to call powershell.exe through interop only for steps that genuinely need Windows (GUI, registry, Windows-only programs), saying so when it does.
+- 卡片按钮使用当前会话绑定的 Shell 工具、工作目录、宿主沙箱和审批。受限 WSL 会话会拒绝运行。前台等待达到 30 秒时，宿主可以返回后台任务 ID。
+- 安全模式以前会整体回到官方组合，Windows 上即变成 PowerShell。现在只要故障不在执行环境那几行，安全模式就保留你选的 WSL/Bash/Zsh。
+- WSL 说明里补充：默认在 WSL 里用 Linux 工具完成工作，只有确实需要 Windows（图形界面、注册表、仅 Windows 程序）的步骤才通过互操作调用 powershell.exe，并会说明原因。
 
-### Configure a tool replacement for the preset (#23)
+### 在预设中指定工具替换（#23）
 
-In the existing `deep-ptc-settings` configuration, specify a tool name and optionally its preset row and replacement. For example, install a plugin that provides `pwsh_safe`, then configure the preset:
+在现有 `deep-ptc-settings` 的配置中指定工具名，可选写出要停用的预设行和同类替代工具。例如，先安装提供 `pwsh_safe` 的插件，再配置：
 
 ```yaml
 - id: deep-ptc-settings
@@ -453,140 +455,156 @@ In the existing `deep-ptc-settings` configuration, specify a tool name and optio
         replacement: pwsh_safe
 ```
 
-The rule is scoped to Deep PTC. `tool` hides the inherited tool of that name. `row` disables the entire named preset row, including any other tools it registers. `replacement` is optional. If its provider has yet to load, the model is told that the replacement is unavailable for that request. Calls use the replacement’s own schema and permission policy.
+这个设置只作用于深度 PTC。`tool` 屏蔽从宿主继承的同名工具，`row` 停用预设中的整行（如果一行提供多个工具，整行都会停用）。`replacement` 可省略。若提供替代工具的插件尚未加载，模型会看到它暂不可用。实际调用仍遵循替代工具自己的参数和权限。
 
-Existing `disabledShellTools: ['pwsh']` configurations keep working. A card command reports an error when its session’s shell is disabled. A reply button can send the decision to the model, which can then use an installed replacement. New sessions use the updated preset settings.
+旧配置 `disabledShellTools: ['pwsh']` 仍然有效。内置 Shell 被停用时，命令卡片会明确失败。模型可以用回复按钮收集决定，再调用已安装的替代工具。新建会话采用更新后的预设配置。
 
-## Deep creative mode and isolated plugin previews
+## 深度创造模式与独立插件预览
 
-Enable **Deep creative mode** in its own section of the side panel and open a new Deep PTC conversation. The setting belongs to the profile. Existing conversations retain their preset generation. The mode discovers the host’s creative tools and development skills, including Cordis Inspect where available.
+在侧栏的「深度创造模式」分区打开开关，再新建深度 PTC 会话。开关作用于此 profile；已打开的会话继续使用原来的预设。宿主提供创造模式时，可以用 Cordis Inspect 查看接口、读取宿主的组合与插件开发 Skill。
 
-Develop in a checkout separate from the active plugin installation, build the candidate and run `npm pack`.
+在与活动插件目录分开的工作副本中编辑、构建，再运行 `npm pack`。
 
-**Virtual DSH.** The Virtual DSH card in the side panel starts a fresh DSH Web instance with the same host version as the desktop app (it uses the CLI the desktop app ships), the same plugins, skills, agent presets and settings, and none of your sessions, workspaces, memory or `AGENTS.md`. It signs in with the credentials of the DSH that launched it: they are copied at start and deleted first at stop, and no account is ever bundled with the plugin. Only one runs at a time; it opens in the right sidebar, and stopping it removes its directory. A crash leaves a directory that the next start sweeps.
+**虚拟 DSH。** 侧栏的「虚拟 DSH 环境」卡片会启动一个全新的 DSH Web 实例。它使用桌面版自带的 CLI，宿主版本与桌面版一致；插件、Skill、Agent 预设和设置与当前相同；不含你的会话、工作区、记忆和 `AGENTS.md`。它使用启动它的 DSH 的登录凭据：启动时复制，停止时最先删除，插件本身从不携带任何账户。同一时间只运行一个，在右侧栏打开，停止后删除其目录；意外退出留下的目录会在下次启动时清除。
 
-**The `virtual_dsh` tool** (creative mode) lets the model drive it: `start` (optionally with `package`, the built `.tgz`), `status`, `restart`, `stop`, `logs`, `add_plugin` / `remove_plugin` / `list_plugins` for extra plugins (a `.tgz`, a directory or an npm name), `read_config` / `write_config` for its `cordis.patch.yml`, and `chat` / `transcript` / `sessions` / `cancel` to hold test conversations in it and read back replies, tool calls and errors. The first action that starts, changes or talks to it posts an approval card in the chat: the model proposes a start count, you can change it, and allowing grants that many starts for the conversation; inside the count it does not ask again, and it posts a new card when the count runs out. A side-panel start authorizes the conversation too. Changes restart it on the same port, so an open sidebar tab keeps working. The `deep-ptc-virtual-dsh-testing` skill describes the testing procedure.
+**`virtual_dsh` 工具**（创造模式）让模型操作它：`start`（可带 `package`，即构建出的 `.tgz`）、`status`、`restart`、`stop`、`logs`；`add_plugin` / `remove_plugin` / `list_plugins` 管理额外插件（`.tgz`、目录或 npm 包名）；`read_config` / `write_config` 读写它的 `cordis.patch.yml`；`chat` / `transcript` / `sessions` / `cancel` 在其中进行测试对话，并读回回复、工具调用和错误。第一次启动、修改或对话时，模型会在对话里发审批卡，提议启动次数；你调整并允许后，本会话获得该配额，次数内不再逐次询问，用尽后重新发卡。侧栏启动也会授权本会话。修改后在同一端口重启，已打开的侧栏页继续可用。测试流程见 `deep-ptc-virtual-dsh-testing` Skill。
 
-Without the tool, the same launcher runs as a managed shell job: `node "<plugin directory>/lib/preview.mjs" --package "<absolute path to the built .tgz>"`, with `--cli <path>` for a specific DSH CLI and `--no-credentials` to start signed out. The creative prompt supplies the launcher and CLI paths. Desktop-only APIs need desktop verification.
+没有该工具时，同一个启动器可作为后台任务运行：`node "<插件安装目录>/lib/preview.mjs" --package "<开发包绝对路径>.tgz"`，可用 `--cli <路径>` 指定 DSH CLI，`--no-credentials` 以未登录状态启动。创造模式的提示会提供启动器和 CLI 路径。仅桌面版具备的接口仍需在桌面版验证。
 
-## dsh-go and other external tools
+## dsh-go 与其他外部工具
 
-Deep PTC can use other plugins within the same task: **DrawAI** reads, edits and exports diagrams; **guizang-design** supplies page, slide, social-card and writing skills; **Agentero** supplies paper and note tools; **dsh-ops** recognizes the preset for its execution environments; and **DSH Go** receives screen-tool availability and SSH connection assistance. **dsh-context** can read skills from the current Agent's service for context inspection.
+Deep PTC 可以把其他插件提供的能力接进同一项任务：用 **DrawAI** 读图、改图并导出 SVG；按需加载**归藏设计**的页面、PPT、图文卡片与文案技能；发现并选用 **Agentero** 的论文和笔记工具；通过 **dsh-ops** 的预设识别使用其执行环境；向 **DSH Go** 提供屏幕工具可用性和 SSH 连接辅助。**dsh-context** 可按当前 Agent 的服务读取 Skill 信息，便于检查上下文。
 
-Version 1.9.2 prevents repeated stale-revision rejections from quarantining a working editor. Twenty-six actual DrawAI, guizang-design and Agentero host tools passed isolated interface checks; DrawAI file editing and SVG export also passed. Design generation, the paper CLI, phone connections and video rendering have their own dependencies and verification limits. See the [plugin workflow details](COMPATIBILITY.md).
+1.9.2 修复了 DrawAI 等编辑器因版本过旧连续拒写后被误隔离的问题。DrawAI、归藏设计和 Agentero host 的 26 个真实工具通过隔离接口验证，DrawAI 另通过实际文件编辑与 SVG 导出。设计生成、论文 CLI、手机连接和视频渲染仍有各自的依赖与验证边界，详见[插件协作说明](COMPATIBILITY.md)。
 
-External plugins are discovered from what they actually register. Tools and workflows are chosen by capability first. Official PTC tools stay available and are the fallback when a third-party tool fails. No external plugin, including dsh-go, is a dependency of this package.
+外部插件按它们实际注册出来的工具和工作流接入。先按能力选用，第三方工具失败时官方 PTC 工具仍在，并作为兜底。本包不把任何外部插件（包括 dsh-go）写成依赖。
 
-**dsh-go** (the phone app and its screen-control surface) stays usable inside a Deep PTC session:
+**dsh-go**（手机端，以及手机屏幕控制）在深度 PTC 会话里保持可用：
 
-- Screen-control tools remain in the initial PTC SDK. They are not folded into the on-demand catalog and they are not quarantined after a failure. A tool qualifies when it sets `resident` (or `deepPtc.resident`), when its presentation carries the `dsh-go/view` key, when its name is `intent`, `collect`, `tap_xy`, or starts with `screen_`, or when its provider is marked as dsh-go, screen control, computer use, or phone control. Any other plugin can use the same `resident` flag. Ordinary extensions stay on demand.
-- Deep PTC does not declare dsh-go's own slots and does not replace its settings. Those forms still come from the Cordis schema, so the app renders them itself.
-- The panel reads its own state first. If a projection is missing or the session belongs to another preset, that part is left out; a failure in the panel leaves the conversation, the input row and the screen-control chrome in place.
+- 屏幕控制工具留在初始 PTC SDK 里，不收进按需目录，失败后也不隔离。满足下面任一条件即可：工具自己标了 `resident`（或 `deepPtc.resident`）；展示信息带有 `dsh-go/view`；名称是 `intent`、`collect`、`tap_xy`，或以 `screen_` 开头；提供者标记为 dsh-go、屏幕控制、computer use 或手机控制。其他插件也可以用同一个 `resident` 标记把自己留在初始列表。普通扩展仍按需加载。
+- 深度 PTC 不声明 dsh-go 自己的槽位，也不替换它的设置表单。表单仍来自 Cordis schema，由应用自己渲染。
+- 面板先读自己的状态。投影缺失或会话不属于本预设时，对应部分不显示；面板出错不会拆掉对话、输入区和屏幕控制界面。
 
-Phone screen control was not clicked on a device for this release. The guarantee above is the SDK membership, the quarantine rule, and the composer failure path.
+本版没有在真机上点过手机屏幕控制。上面保证的是 SDK 成员资格、隔离规则，以及界面投影失败时的退让。
 
-## 1.8.0: session-scoped preset identity
+## 1.8.0：会话级 preset 身份兼容
 
-External plugins often use the preset ID to enable capabilities. The adapter runs only for sessions using Deep PTC. DSH mounts `deep-ptc` and records that preset ID on the session. A plugin such as dsh-ops that relies on official preset IDs receives `ptc` when it queries `composedPreset`.
+外部插件常用预设 ID 判断是否启用能力。只有用户选择深度 PTC 的会话会做这层适配。DSH 挂载 `deep-ptc`，并将这个预设 ID 写入会话记录。像 dsh-ops 这样依赖官方 ID 的插件通过 `composedPreset` 查询时会收到 `ptc`。
 
-- **Layer 1 (native)**: an external plugin that does not limit preset names receives `deep-ptc` and works as-is; a plugin that explicitly declares support for `deep-ptc` also receives the native id.
-- **Layer 2 (compatibility alias)** returns `ptc` by default when the caller's gate requires an official preset ID. The alias applies to that query.
-- Host calls that must stay exact (subagent child headers, scheduled session creation, the registry itself) always receive `deep-ptc`, so inheritance and scheduling are unaffected.
-- A normal PTC session already returns `ptc`; every other preset is returned unchanged. The official PTC preset is not replaced, and DSH is not modified.
-- Creative mode and the plugin lab: loading reads the host roster and documents only, never `composedPreset`. A creative row mounted into a Deep PTC session that accepts only `cordis` gets `cordis`; a normal creative session is unchanged.
-- `composedPreset` returns one ID per call. The adapter selects a layer from the caller's package or explicit settings before returning. The host exposes no callback for the caller's validation result. The settings are `presetCompat`, `presetFallback` and `presetSupport`.
+- **第一层（原生）**：不限制预设名称的外部插件拿 `deep-ptc`，直接可用；显式声明支持 `deep-ptc` 的插件也拿原生。
+- **第二层（兼容别名）**：调用方规则要求官方预设 ID 时，默认返回 `ptc`。别名只用于这次身份查询。
+- 宿主内部必须精确的调用（子代理 header、定时任务、注册表自身）始终拿 `deep-ptc`，不影响继承和调度。
+- 普通 PTC 会话本来就返回 `ptc`，其他预设原样返回；官方 PTC 预设没有被替换，也没有改 DSH。
+- 创造模式/插件实验台：加载只读宿主的预设清单和文档，不调用 `composedPreset`；实验台挂进深 PTC 会话的创造模式行若只认 `cordis`，第二层就返回 `cordis`，普通创造模式会话仍原样。
+- `composedPreset` 每次只返回一个 ID。兼容层根据调用方的包内容或显式配置，在返回前决定用哪一层。宿主没有提供校验结果回调。设置里可用 `presetCompat`、`presetFallback`、`presetSupport` 调整。
 
-Limitation: this wraps the host's `agentPresets.composedPreset` instance and depends on its internal signature, so re-check after a DSH upgrade. The per-package probe is heuristic; dynamically assembled ids may not be recognised.
+局限：这是对 `agentPresets.composedPreset` 的实例包装，依赖宿主内部方法签名；DSH 升级后需要复核。按包内容探测是启发式的，插件如果在代码里用动态拼接的 id，可能识别不到。
 
-## Working contract
+## 工作规则
 
-- Spend the budget on the work: the persona grants an unlimited token budget in this mode, so it does not skip reads, searches, commands or checks to save tokens. Guardrails forbid padding, and compaction, pruning and subagents keep each request inside its finite context window.
-- Stay reachable while work runs: no sleeps, busy-polls or long foreground calls. Long commands run as background jobs while the model continues short steps and checks progress without blocking; with nothing left to do it states what is running and ends the turn. Job completion wakes it, and user messages are handled immediately.
-- Plan by expected size: five minutes or less, plan internally and act; five to twenty minutes, show the plan and start without approval; more than twenty minutes, show the plan and wait for approval. Re-plan when the estimate moves up a band. Explicit plan mode always wins.
-- Ask instead of guessing intent: meaning belongs to the user, facts to the tools. Unfamiliar names, competing targets or routes, authoritative sources, expected process, acceptance criteria and scope are asked about rather than guessed or searched for; inspectable facts are looked up. One to three questions with options, recommended first; the user's answer wins.
-- Work visibly: one sentence before each `run_code`, longer updates at milestones, never more than two or three silent tool calls.
-- Verify changed behavior and stop when criteria are met; delegate only genuinely independent work and collect results through the actual tool's channel.
+- **不为 token 省力：** 人设写明你拥有 unlimited token、本模式预算无限，按问题需要而不是成本决定读取、搜索、命令和验证的深度；同时禁止注水和啰嗦，单次上下文仍有限，靠压缩、裁剪和子代理控制。
+- **任务运行中随时可插话：** 由代码强制（见上文），提示词同时要求：不 sleep、不轮询、不挂长时间前台调用。构建、测试、安装、服务器等耗时命令放后台 job，期间继续做短步骤，用不阻塞的方式查看进度；没事可做就一句话说明在跑什么并结束回合，job 完成会自动唤醒模型，你的消息会被立即处理。
+- **按任务长短计划：** ≤5 分钟内部计划直接做，不单独告知；5–20 分钟展示计划后立即执行，不等审批；>20 分钟展示计划并等你批准再改动。估计升档时重新说明计划；显式 plan mode 的规则优先。
+- **意图不清先问：** 意思归用户，事实归工具。不认识的名称、多个可能目标、技术路线、权威来源、做事方式、验收标准和范围不确定时先问，不用搜索去猜你的术语；文件位置、当前行为、版本等可检查的事实自己查。每次 1–3 个带选项的问题，推荐项在前；你的回答优先于模型推断。
+- **进度可见：** 每次 `run_code` 前一句话说明要做什么，里程碑稍长汇报，连续两三个工具调用必须出声。
+- **充分验证并停止，按需委派：** 验证改动触及的行为和边界，满足验收标准后交付；只在任务确实可拆分或需要独立复核时委派，按实际工具渠道收集结果。
 
-A prompt changes the model's working tendency, not the real token limit or billing, and compliance is not guaranteed. The setting that actually controls thinking depth is the model's `reasoningEffort`.
+提示词能改变模型的工作倾向，但不改变实际的 token 上限或计费，也不保证模型每次完全遵守。真正影响思考深度的设置是模型的 `reasoningEffort`。
 
-## Install or upgrade
+## 安装和升级
 
-Requires Node `>=24` and DSH `>=0.2.2-rc.1`. The installer rejects the current package on DSH `0.2.1-rc.5` based on its manifest. macOS/Zsh checks cover configuration, argv and tool mounting.
+要求 Node `>=24`、DSH `>=0.2.2-rc.1`。使用 `0.2.1-rc.5` 时，安装器会根据插件清单拒绝安装当前版本。macOS/Zsh 分支做了配置、工具挂载与参数测试，尚未在 macOS 真机执行。
+
+本地目录或构建产物可通过插件管理器安装：
 
 ```js
 plugin_manager({ action: "install_bundle", target: "github:eternalfight/dsh-deep-ptc-lead" })
-// Or from a local checkout or archive:
+// 也可从本地目录或安装包安装：
 plugin_manager({ action: "install_bundle", target: "C:\\path\\to\\dsh-deep-ptc-lead" })
-// Or target: "C:\\path\\to\\dsh-deep-ptc-lead-1.12.0.tgz"
+// 或 target: "C:\\path\\to\\dsh-deep-ptc-lead-1.12.0.tgz"
 ```
 
-The repository locator installs what was actually pushed to `https://github.com/eternalfight/dsh-deep-ptc-lead`, tag `v1.12.0`; a local upgrade does not publish to GitHub or npm.
+GitHub 地址安装的是确实推到 `https://github.com/eternalfight/dsh-deep-ptc-lead` 上的内容（tag `v1.12.0`）；本地升级不会自动发布到 GitHub/npm。
 
-This fork is not on npm: the name `dsh-deep-ptc-mode` on npm belongs to upstream and already carries its own 2.6.5, and `dsh-deep-ptc-lead` has not been published yet. Use the repository locator, a local checkout or the `.tgz` from `npm pack` until a release is published under its own name.
+本分支尚未上 npm：npm 上的 `dsh-deep-ptc-mode` 属于上游，已由其自己发到 2.6.5；`dsh-deep-ptc-lead` 还没发布。在此之前用 GitHub 地址、本地目录，或 `npm pack` 出来的 `.tgz` 安装。
 
-Uninstall the older `dsh-deep-ptc-mode` bundle from the same profile first. Both declare the preset id `deep-ptc` and the settings row `deep-ptc-settings`, so keeping both installed mounts two rows with the same name.
+安装前先从同一 profile 卸载旧的 `dsh-deep-ptc-mode`：两者都声明预设 id `deep-ptc` 与设置行 `deep-ptc-settings`，同时装着会挂起两行同名条目。
 
-Installing the same bundle updates it. Upgrading from the persona-only release requires a Host plugin reload; reopen the app if the settings card has not appeared. Installation does not change the default mode for unrelated new sessions.
+已有旧版时，安装同一个 bundle 即更新。从只有 persona 的旧版切到 1.3.0，需要宿主重新加载插件；桌面端若未出现设置卡片，可重新打开应用。安装不会将其他新任务的默认模式改为深度 PTC。
 
-Settings persist through the active profile's Cordis patch:
+设置持久化到当前 profile 的 Cordis patch：
 
 ```yaml
 - id: deep-ptc-settings
   config:
-    environment: auto       # auto | wsl | powershell | zsh | bash
-    wslDistribution: ''      # blank uses the Windows default
-    shellExecutable: ''      # blank keeps the official lookup
+    environment: wsl        # auto | wsl | powershell | zsh | bash
+    wslDistribution: Ubuntu # 留空为 Windows 默认发行版
+    shellExecutable: ''     # 留空沿用官方查找
 ```
 
-`pluginLab` defaults to false and can be changed from the side panel.
+`pluginLab` 默认关闭，可由侧栏切换。
 
-Prefer the UI, which uses revisioned, atomic Host form writes.
+优先使用界面保存，宿主会处理版本冲突和原子配置写入。
 
-## Mode isolation
+## 模式隔离
 
-Runtime features serve sessions currently selected as `deep-ptc`. The preset mounts its tool directory, tool state and execution environment. The skill projection starts from the creation header and folds valid host `agent-preset/selected` events. Commands, `agent/pre-step` and the client panel check the current selection. Other modes keep empty skill state, and a missing creation header starts inactive.
+运行期功能服务于当前选择为 `deep-ptc` 的会话。工具目录、工具状态和执行环境由 Deep PTC 预设挂载。Skill 投影从创建头初始化，并处理宿主合法的 `agent-preset/selected` 事件。命令、`agent/pre-step` 和客户端面板核对当前选择，普通模式的 Skill 状态保持为空。创建头缺失时投影初始为未激活。
 
-## Compatibility and development
+## 兼容性与维护
 
-Deep PTC is composed at load time from the PTC preset the installed Harness declares (`@deepseek-ai/dsh-web-app/presets/ptc.patch.yml`). Every official row is inherited as-is; Deep PTC replaces only its persona text, swaps the two platform-switched shell tools for one isolated execution group, adds the reachability guard, and wraps the official job and question tools. The wrappers and the execution group never name an official module themselves: they load the module the official row names (and the shell executors the base deployment declares in `@deepseek-ai/dsh-base/cordis.patch.yml`), with the official options. An official PTC change therefore reaches this mode without a plugin release, and a removed or renamed upstream module cannot leave a stale row behind. When the chosen execution environment cannot be mapped onto the official rows, those rows are kept and the change is logged. If the declaration cannot be resolved, read or parsed, the bundled `lib/preset.json` snapshot is used as a fallback and the fallback is logged.
+Deep PTC 在加载时依据已安装 Harness 声明的 PTC 预设（`@deepseek-ai/dsh-web-app/presets/ptc.patch.yml`）现场组合：官方行原样继承，仅替换 persona 文本、把两个互斥 shell 工具换成一个带 `shell` 隔离的执行组、加入可达性守卫，并包装官方 job 与提问工具。包装层和执行组自身不写死任何官方模块名：加载的都是官方行里写的模块（shell 执行器取自基础部署声明 `@deepseek-ai/dsh-base/cordis.patch.yml`），并沿用官方配置。官方怎么改 PTC，本模式无需发版即可继承；官方改名或删除的模块也不会留下失效行。所选执行环境无法对应到官方行时，保留官方 shell 行并在日志中说明。只有在该声明无法解析、读取或解析失败时，才退回内置的 `lib/preset.json` 快照，并在日志中说明。
 
-Because the declarations are resolved through the host runtime, every host package the plugin imports statically is declared in `peerDependencies` — including `@deepseek-ai/dsh-web-app`. The host routes those names to the installation for a linked plugin; `npm run check` fails if one is missing, which is what keeps a `link:` installation on the live declaration instead of silently using the fallback snapshot. `compatibility.json` records the upstream release the checked fixture was taken from and its hash; `npm run check` verifies that the bundled fallback still derives the same preset as that fixture and that the inheritance invariants hold. The engines range is an installation floor, not proof that every future release was tested, so run `npm run check:upstream -- <path>` against a new release before trusting it.
+官方声明通过宿主运行时解析，因此插件静态引用的宿主包都必须声明在 `peerDependencies` 中（包括 `@deepseek-ai/dsh-web-app`）：对 `link:` 本地安装，宿主只有看到 peer 声明才会把这些包名路由到已安装运行时。漏声明时 `npm run check` 会失败——这正是避免本地安装静默退回快照的关键。`compatibility.json` 记录 fixture 所取自的上游版本及其哈希；`npm run check` 会验证内置回退快照与 fixture 仍组合出同一预设，并检查继承不变量。`engines` 是安装下限，不能证明之后所有宿主都经过测试，遇到新版本先用 `npm run check:upstream -- <path>` 复核。
 
 ```sh
 npm ci
 npm run build:client
 npm run check
 npm test
-npm run check:upstream -- /path/to/the/new/upstream/ptc.patch.yml
-npm run sync:snapshot                      # refresh lib/preset.json and lib/base-snapshot.json from the installed declarations
-PTC_RUNTIME_MODULES=/path/to/dsh/node_modules node scripts/check-preset.cjs  # loader-level row resolution on a real runtime
-PTC_RUNTIME_MODULES=/path/to/dsh/node_modules node scripts/check-reachability.mjs  # interruptible waits on a real runtime
+npm run check:upstream -- /path/to/ptc.patch.yml
+npm run sync:snapshot                      # 从已安装声明刷新 lib/preset.json 与 lib/base-snapshot.json 回退快照
+PTC_RUNTIME_MODULES=/path/to/dsh/node_modules node scripts/check-preset.cjs  # 用真实运行时检查每行模块可解析
+PTC_RUNTIME_MODULES=/path/to/dsh/node_modules node scripts/check-reachability.mjs  # 用真实运行时验证可打断等待
 npm pack
 ```
 
-The checker parses `!!js` as data and asserts the derivation invariants: every official row survives unchanged except the persona, the shell rows and the two wrapped tools (including when the official preset nests them in a group); row ids stay unique; derivation is deterministic across ten platform/environment pairs. Tests cover future compositions as well (unknown rows, reordered rows, removed shell or wrapped rows), plus platforms, argv boundaries, confined WSL refusal, atomic settings writes and stale revisions. Real-task evaluations should measure successful completion, unnecessary questions, scope expansion, background-work collection and latency.
+检查器把 `!!js` 当数据解析，并断言派生不变量：除 persona、shell 行与两个包装行外，官方行必须原样保留（官方把它们嵌进 group 时也同样处理）；行 id 唯一；十种平台/环境组合下派生结果确定。测试同时覆盖未来可能出现的组合变化（新增未知行、调整行顺序、删除 shell 行或包装行），以及平台选择、命令边界、受限 WSL 拒绝、设置表单原子保存及并发版本约束。真实任务评测仍应记录成功率、无必要提问、范围控制、后台收尾和耗时。
 
-Main files: `cordis.patch.yml` is the settings entry; `lib/index.mjs` manages revisions; `lib/model.mjs` builds isolated execution configurations; `lib/executor.mjs` extends the official bash executor for WSL/Zsh; `lib/terminal.mjs` runs the official shell tool the declaration names, with interruptible waits and the Zsh dialect; `lib/jobs-tool.mjs` and `lib/ask-user.mjs` run the official job and question tools the declaration names; `lib/host.mjs` resolves those official modules through the installed runtime; `lib/guard.mjs`, `lib/rules.mjs`, `lib/sleep-lint.mjs` and `lib/reachable.mjs` implement the pause/polling guard and interruptible waits; `lib/client.js` is the generated client bundle built from `src/client/`; `lib/upstream.mjs` locates and parses the installed PTC declaration; `lib/preset.json` holds the persona and the fallback snapshot used only when that declaration is unavailable.
+## 文件和卸载
 
-Uninstall with `plugin_manager` action `remove_bundle`, target `dsh-deep-ptc-lead`. Local link installations depend on their source directory: uninstall before deleting it.
+- `cordis.patch.yml`：宿主设置入口。
+- `lib/index.mjs`：配置 schema、preset 注册和版本切换。
+- `lib/model.mjs`：平台选择、参数、隔离配置和环境说明，以及从官方声明派生 preset。
+- `lib/executor.mjs`：继承基础部署声明里的官方 bash 执行器，实现 WSL/Zsh（执行器类在 `lib/mapped-shell.mjs`）。
+- `lib/terminal.mjs`：运行官方声明指定的 shell 工具，等待可被用户消息打断，并提供 Zsh 方言与工具名。
+- `lib/jobs-tool.mjs`、`lib/ask-user.mjs`：运行官方声明指定的 job 工具与提问工具，等待可被用户消息打断。
+- `lib/host.mjs`：通过已安装运行时解析这些官方模块。
+- `lib/guard.mjs`、`lib/rules.mjs`、`lib/sleep-lint.mjs`、`lib/reachable.mjs`：拒绝长暂停与轮询的工具守卫，以及可打断等待的实现。
+- `src/client/`：客户端入口、卡片界面和样式源码。`npm run build:client` 生成宿主所需的单文件 `lib/client.js`。
+- `lib/upstream.mjs`：定位并解析已安装的 PTC 声明。
+- `lib/preset.json`：persona，以及仅在声明不可用时的回退快照。
+- `test/`、`scripts/check.mjs`、`compatibility.json`：回归与上游差异检查。
 
-## Author
+卸载使用插件管理器的 `remove_bundle`，目标为 `dsh-deep-ptc-lead`。本地 link 安装直接依赖源目录，应先卸载再删除目录。
 
-This fork is maintained by [eternalfight](https://github.com/eternalfight). Deep PTC itself is written and maintained by [lishize20040802-rgb](https://github.com/lishize20040802-rgb), whose preset, docs and 2.6.5 baseline this release builds on.
+## 作者
 
-- Issues and feature requests: [GitHub issues](https://github.com/eternalfight/dsh-deep-ptc-lead/issues)
-- Upstream project: [lishize20040802-rgb/dsh-deep-ptc-mode](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode)
+本分支由 [eternalfight](https://github.com/eternalfight) 维护。深度PTC模式本身由 [lishize20040802-rgb](https://github.com/lishize20040802-rgb) 编写与维护，本版基于其预设、文档与 2.6.5 基线。
 
-### Contributors
+- 问题与需求：[GitHub Issues](https://github.com/eternalfight/dsh-deep-ptc-lead/issues)
+- 上游项目：[lishize20040802-rgb/dsh-deep-ptc-mode](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode)
+- 邮箱：lishize20040802@gmail.com
 
-Thanks to these contributors for merged pull requests:
+### 贡献者
 
-- [Freezecatmeow](https://github.com/Freezecatmeow): found and fixed the Web profile boot timeout caused by plugin startup waiting on host services ([#18](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode/issues/18), [#19](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode/pull/19)).
-- [GYT-Lucas](https://github.com/GYT-Lucas): the duplicated Agent presets settings entry and official preset-gate compatibility ([#13](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode/pull/13), [#14](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode/pull/14)).
+感谢以下贡献者提交并合并的 PR：
 
-Bugs in DeepSeek Harness itself belong upstream, at [deepseek-ai/deepseek-harness](https://github.com/deepseek-ai/deepseek-harness).
+- [Freezecatmeow](https://github.com/Freezecatmeow)：定位并修复插件启动等待宿主服务导致 Web profile 启动超时的问题（[#18](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode/issues/18)、[#19](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode/pull/19)）。
+- [GYT-Lucas](https://github.com/GYT-Lucas)：设置导航中重复的「Agent 预设」入口，以及官方预设门禁的兼容（[#13](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode/pull/13)、[#14](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode/pull/14)）。
+
+上游 DeepSeek Harness 本身的问题请提到 [deepseek-ai/deepseek-harness](https://github.com/deepseek-ai/deepseek-harness)。
 
 
-Runtime boundaries: pause checks distinguish executable waits from strings, comments and ordinary timer callbacks. Known constants/products are checked; unresolved durations pass through. `wsl -- sleep 20` really pauses and remains refused. Static checks are not a complete language interpreter. Arbitrary run_code, synchronous subprocesses and long workflow waits cannot currently guarantee early steering; use managed jobs for long work. Official tools are never quarantined, including by stale records. Unattributed tools remain available; quarantine requires positive external attribution.
+实际边界：暂停检测识别命令位置和真实等待，字符串、注释、普通定时器回调不当作暂停；可解析常量和乘积，未知时长放行。`wsl -- sleep 20` 会真实暂停，仍拒绝。静态检测不是完整语言解释器。任意 `run_code` 程序、同步子进程或长 workflow 内部的等待，目前不能保证被插话提前结束；这类长工作应使用宿主受管理的后台任务。官方工具无论失败多少次都不隔离，旧错误记录也不应阻断它们；来源不明的工具保持可用，只对来源明确的外部工具执行隔离。
 
-Version 1.7.3 first reads the running host’s public PTC registry, then discovers installed declarations if that API is unavailable, and uses a warned snapshot only as the final fallback. Registry/declaration or plugin-setting changes automatically refresh new preset generations; changed module sources invalidate attribution caches. No pinned DSH version selects the tool inventory, and leased sessions are not forcibly switched.
+1.7.3 优先读取正在运行宿主公开的官方 PTC 注册表；接口不可用时自动寻找实际安装的声明文件，只有这些都不可用才使用带告警的快照。注册表、声明内容或本插件配置变化会自动更新新预设；来源缓存也会随模块文件变化失效，不按预先固定的 DSH 版本选择工具清单。旧会话持有的执行环境和任务不会被强切换。

@@ -13,6 +13,7 @@
 - **设置**：`lead.night` 子配置——`enabled`（默认开）、`maxHours`（1–24，默认 8）、`maxRounds`（1–200，默认 60）、`idleRounds`（1–10，默认 3）、`repeatErrors`（1–10，默认 3）。控件在插件设置页的 Lead 区。
 - **锚点带夜班状态**：夜班跑着时 `【LEAD LEDGER】` 多一行「夜班：进行中，剩 N 分钟、第 X/Y 轮，清单 D/T」。压缩发生在夜班中途时，模型仍知道自己在夜班上、不许提问——此前它只会看到一份没有夜班的账本，于是又开始问用户要确认。
 - **实测**：`node --test` 570 项全过（含夜班 9 条契约、6 条安装层、2 条锚点夜间行）；`npm run check` 六项指标不变。
+- **仓库首页改为中文**：`README.md` 现在就是中文版（GitHub 只渲染这个名字），英文版移到 `README.en.md`；两个语言文件互相链接，`locale/zh.json` 的 `meta.detail` 仍指向 `README.md`，`locale/en.json` 指向 `README.en.md`。
 
 - **Night shift**: the lead starts one from the conversation, stops asking for anyone, and wraps itself up when a budget runs out, leaving a closing report. It fills the gap deep sleep mode leaves — deep sleep needs a human to answer a question batch and click start, so nobody can leave it running overnight.
 - **Only the conversation can start it.** Every turn carries one fact: whether the user spoke in it (`user/message` with `source.kind === 'user'`). `deep_night action=start` is refused in any turn where they did not, so a goal round (`source.kind === 'goal'`) can never extend its own shift.
@@ -24,6 +25,7 @@
 - **Settings**: a `lead.night` block — `enabled` (default on), `maxHours` (1–24, default 8), `maxRounds` (1–200, default 60), `idleRounds` (1–10, default 3), `repeatErrors` (1–10, default 3). The controls sit in the Lead area of the plugin's settings page.
 - **The anchor carries the shift**: while one runs, the `【LEAD LEDGER】` block gains a line - 夜班：进行中，剩 N 分钟、第 X/Y 轮，清单 D/T. A compaction mid-shift therefore cannot leave a model reading a ledger with no shift in it and going back to asking the user for confirmation.
 - **Measured**: `node --test` passes 570 tests, including nine night-shift contract tests, six apply-level ones and two for the anchor line; the six `npm run check` metrics are unchanged.
+- **The repository front page is now Chinese**: `README.md` is the Chinese edition (the only name GitHub renders) and the English one moved to `README.en.md`; the two link to each other, `locale/zh.json` points `meta.detail` at `README.md` and `locale/en.json` at `README.en.md`.
 
 ## 1.11.0 — 2026-12-01
 
