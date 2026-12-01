@@ -35,6 +35,8 @@ run_code —— PTC 模式下它是**传输层**，不是一件活。会话里�
 | 被 deny 后同调用重试（同 turn、同工具、同 target） | — | — | allow 一次，overrides+1、count 重置 0（逃生通道；override 打点入台账） |
 | overrides ≥ maxOverridesPerTurn（同 turn） | — | 提示升级 | allow 但 ledger 头 ⚠ 用户可见升级行（雷达转卡片） |
 
+轮次边界（谁负责清 overrides）：`turn/start` 的折叠负责，guard 不负责。`ToolExecutionInput`（`@deepseek-ai/dsh-tools`）**没有 `turn` 字段**，真实宿主传进来的 `exec.turn` 恒为 `undefined`；因此 guard 只在 `exec.turn` 是真实数字时才比较并清零，否则完全交给折叠。此前 guard 用 `exec.turn ?? state.turn` 推一个 turn 出来与 `directWork.turn` 比较，而 `directWork.turn` 由折叠写入、又会被我们自己的整状态回写覆盖（实测：turn=1 的会话写成 `directWork.turn=0`），于是每次调用都判定「换轮了」，overrides 在够到 maxOverridesPerTurn 之前就被清掉——越权预算形同不存在，且 `nudges.escalated` 永不置位。
+
 固定话术（zh，双语随 langOf）：
 「你是 Lead：已连续 {count} 次亲自生产操作且期间没有任何协调动作。先把这块拆成 team_task 指派给队友（subagent / subagent_fork / team_task_create 也算分发），或说明为何必须亲自做后原样重试一次（系统将记录为 override）。参考花名册：{roster 摘要}。」
 

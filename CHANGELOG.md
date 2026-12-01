@@ -13,7 +13,8 @@
 - **设置**：`lead.night` 子配置——`enabled`（默认开）、`maxHours`（1–24，默认 8）、`maxRounds`（1–200，默认 60）、`idleRounds`（1–10，默认 3）、`repeatErrors`（1–10，默认 3）。控件在插件设置页的 Lead 区。
 - **锚点带夜班状态**：夜班跑着时 `【LEAD LEDGER】` 多一行「夜班：进行中，剩 N 分钟、第 X/Y 轮，清单 D/T」。压缩发生在夜班中途时，模型仍知道自己在夜班上、不许提问——此前它只会看到一份没有夜班的账本，于是又开始问用户要确认。
 - **修复：侧边面板里回来了 Lead 区**。移植到上游 2.6.5 时侧边面板的分区清单漏掉了 Lead 两节，于是 `LeadSettingsSection` 成了没人引用的死代码——Lead 模式、最多并发队友、夜班预算这些控件只剩设置页还有，`LeadTeamSection`（看板/后台作业/直写连击）也整个不再出现。现在两节都回到面板里、紧跟在执行环境之后：正在跑的 lead 会话看的是面板，设置页留给还没有面板的新会话，两处共用一个 form 对象。
-- **实测**：`node --test` 570 项全过（含夜班 9 条契约、6 条安装层、2 条锚点夜间行）；`npm run check` 六项指标不变。
+- **修复：越权预算真的是预算了**。`turn/start` 折叠负责清 `overrides`，可 guard 里还留了一句「轮次变了就清空」，用的是 `exec.turn ?? state.turn`。而 `ToolExecutionInput` 根本没有 `turn` 字段，真实宿主传进来恒为 `undefined`，于是这句比较退化成拿折叠写下的 `directWork.turn` 去比当前轮次——偏偏我们自己的整状态回写会把它覆盖成 0（实测一个 turn=1 的会话里是 `directWork.turn=0`），所以每次调用都被判成「换轮了」，`overrides` 永远到不了 `maxOverridesPerTurn`，`nudges.escalated` 也从不置位。现在 guard 只在 `exec.turn` 是真实数字时才比较清零，轮次边界完全交给折叠；测试里那个伪造的 `exec.turn` 也去掉了，另加两条用例钉住「没有 exec.turn 时预算照样累积」「真给了 exec.turn 仍然清零」。
+- **实测**：`node --test` 572 项全过（含夜班 9 条契约、6 条安装层、2 条锚点夜间行、2 条越权预算）；`npm run check` 六项指标不变。
 - **仓库首页改为中文**：`README.md` 现在就是中文版（GitHub 只渲染这个名字），英文版移到 `README.en.md`；两个语言文件互相链接，`locale/zh.json` 的 `meta.detail` 仍指向 `README.md`，`locale/en.json` 指向 `README.en.md`。
 
 - **Night shift**: the lead starts one from the conversation, stops asking for anyone, and wraps itself up when a budget runs out, leaving a closing report. It fills the gap deep sleep mode leaves — deep sleep needs a human to answer a question batch and click start, so nobody can leave it running overnight.
@@ -25,7 +26,7 @@
 - **The closing report** names how long and how many rounds it ran, why it stopped, how many items landed, which did not, what was decided on the user's behalf, and which errors remain.
 - **Settings**: a `lead.night` block — `enabled` (default on), `maxHours` (1–24, default 8), `maxRounds` (1–200, default 60), `idleRounds` (1–10, default 3), `repeatErrors` (1–10, default 3). The controls sit in the Lead area of the plugin's settings page.
 - **The anchor carries the shift**: while one runs, the `【LEAD LEDGER】` block gains a line - 夜班：进行中，剩 N 分钟、第 X/Y 轮，清单 D/T. A compaction mid-shift therefore cannot leave a model reading a ledger with no shift in it and going back to asking the user for confirmation.
-- **Measured**: `node --test` passes 570 tests, including nine night-shift contract tests, six apply-level ones and two for the anchor line; the six `npm run check` metrics are unchanged.
+- **Measured**: `node --test` passes 572 tests, including nine night-shift contract tests, six apply-level ones, two for the anchor line and two for the override budget; the six `npm run check` metrics are unchanged.
 - **Fix: the lead controls are back in the side panel.** Rebuilding the panel's section list during the port to upstream 2.6.5 dropped both lead entries, which left `LeadSettingsSection` as dead code — the mode switch, the teammate cap and the night budgets were only reachable from the settings page — and stopped `LeadTeamSection` (board, background jobs, direct streak) from rendering at all. Both sections are back, right after the environment section: a running lead conversation reads the panel, the settings page serves one that has no panel yet, and both share the same form object.
 - **The repository front page is now Chinese**: `README.md` is the Chinese edition (the only name GitHub renders) and the English one moved to `README.en.md`; the two link to each other, `locale/zh.json` points `meta.detail` at `README.md` and `locale/en.json` at `README.en.md`.
 

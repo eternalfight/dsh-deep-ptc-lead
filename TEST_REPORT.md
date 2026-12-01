@@ -2,7 +2,7 @@
 
 ## 1.12.0 · 2026-12-01
 
-- Windows、Node 24：570 项测试全部通过（1.11.0 的 550 项 + 夜班 20 项），`npm run check` 通过（version 1.12.0、verifiedUpstream 0.2.2-rc.1、officialTopLevelRows 23、personaWords 1924、environmentsChecked 10、peerPackages 2）。
+- Windows、Node 24：572 项测试全部通过（1.11.0 的 550 项 + 夜班 20 项 + 越权预算 2 项），`npm run check` 通过（version 1.12.0、verifiedUpstream 0.2.2-rc.1、officialTopLevelRows 23、personaWords 1924、environmentsChecked 10、peerPackages 2）。
 - 夜班契约测试 9 项（`test/lead-night.test.mjs`）：空状态与解析往返、只有用户说话的这一轮才能开工（含目标轮不算）、墙钟 / 轮数 / 连续空轮 / 同错重试四条预算、有产出的轮把空轮计数清零而无产出的轮加一、同一个错累计且成功不计数、收工报告文案（时长与轮数、清单完成度、替用户定的主意、未解决的报错）、守则只在 running 时出现、夜班记录整体替换以便重放复现。
 - 夜班接线测试 6 项（`test/lead-night-apply.test.mjs`）：`install()` 在假宿主上装配出投影（key `deepPtcNight`、stateVersion 1）、`deep_night` 工具与 pre-step 预算检查；用户没说话时 start 被拒；清单为空时 start 被拒；设置里关掉时 start 被拒；非领队会话调用被拒；超预算的夜班在下一次 pre-step 自动收工并把收工报告插到模型前面。
 - 锚点夜间行测试 2 项（`test/lead-anchor.test.mjs`）：running 时锚点倒数第二段输出「夜班：进行中，剩 N 分钟、第 X/Y 轮，清单 D/T」并保持「直写连击」仍是最后一行；off / wrapped / 缺失 / 读取抛错时既不输出该行、也不影响身份锚本身——跨压缩后模型仍知道自己在夜班上、不许提问。
@@ -10,7 +10,7 @@
 - 设置页：Lead 区新增夜班子块（开关 + 四个数字行），写入路径为 `lead.night.<key>`；`test/panel-ui.test.mjs` 新增 1 项断言嵌套路径确实以 `['lead','night','enabled']` 落到宿主表单，且数字行仍是 `div` 不构成第二个 `<form>`。
 - 未真机验证：夜班在真实会话里的整夜连续跑。要验的话，开一个 `deep-ptc` 领队会话，在对话里给出清单并说「开跑夜班」，然后在设置页把 `maxRounds` 临时调到 3 观察三次收工。
 
-- Windows and Node 24: all 570 tests passed (550 from 1.11.0 plus 20 for the night shift) and `npm run check` passed (version 1.12.0, verifiedUpstream 0.2.2-rc.1, officialTopLevelRows 23, personaWords 1924, environmentsChecked 10, peerPackages 2).
+- Windows and Node 24: all 572 tests passed (550 from 1.11.0 plus 20 for the night shift and 2 for the override budget) and `npm run check` passed (version 1.12.0, verifiedUpstream 0.2.2-rc.1, officialTopLevelRows 23, personaWords 1924, environmentsChecked 10, peerPackages 2).
 - Night-shift contract tests, 9 (`test/lead-night.test.mjs`): blank state and parse round-trip; only a turn where the user spoke can start a shift (a goal round cannot); each of the four budgets - wall clock, rounds, consecutive idle rounds, repeated error; a round with production resets the idle count while a silent one raises it; the same error accumulates and a success does not count; the closing report text (duration and rounds, checklist completion, decisions taken for the user, unresolved errors); the contract appears only while running; a night record replaces the folded state so a replay reproduces the shift.
 - Night-shift apply tests, 6 (`test/lead-night-apply.test.mjs`): `install()` assembles the projection (key `deepPtcNight`, stateVersion 1), the `deep_night` tool and the pre-step budget check against a fake host; start is refused without the user's words, without a checklist, and when the setting is off; the tool is refused outside a lead session; an over-budget shift closes itself at the next pre-step and puts the closing report in front of the model.
 - Anchor night-line tests, 2 (`test/lead-anchor.test.mjs`): while a shift runs the anchor prints 夜班：进行中，剩 N 分钟、第 X/Y 轮，清单 D/T as its second-to-last line and leaves 直写连击 last; with a finished, absent, or throwing reader it prints no such line and still carries the identity anchor, so a compaction mid-shift cannot leave a model that believes it may ask questions.

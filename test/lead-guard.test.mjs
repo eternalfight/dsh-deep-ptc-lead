@@ -36,9 +36,11 @@ const teamsOfWith = (tasks, selfName) => () => ({
 });
 
 // Real tools/pre-execute ToolExecution shape is flat: exec.name / exec.arguments
-// (already parsed) / exec.agent / exec.turn (mirrors lib/rules.mjs usage).
+// (already parsed) / exec.agent. It carries NO turn field (ToolExecutionInput in
+// @deepseek-ai/dsh-tools), so the default fake omits it on purpose: the guard must
+// hold its own without one. Pass `turn` explicitly only to test the reset path.
 function execFor(name, args = {}, over = {}) {
-  return { agent: fakeAgent(), turn: over.turn ?? 1, name, arguments: args, ...over };
+  return { agent: fakeAgent(), name, arguments: args, ...over };
 }
 
 const WRITE = { file_path: 'src/a.ts', content: 'x' };
@@ -79,6 +81,41 @@ test('strict retry of a denied call passes once and records override', () => {
   state.directWork.count = 5; // simulate the ledger fold re-counting new production
   assert.equal(typeof guard(execFor('ops_replace', { pattern: 'c', replacement: 'd' }, { turn: 2 })), 'string',
     'fresh streak must build again once fold re-counts');
+});
+
+test('a real host sends no exec.turn: the override budget still accumulates', () => {
+  // Observed on a real session: the write-back of our own state carries a stale
+  // directWork.turn (0) while the live turn is 3. Deriving `turn` from state.turn
+  // made dw.turn !== turn true on every call, so overrides was cleared before it
+  // could reach maxOverridesPerTurn and the escape hatch never escalated.
+  const state = ledgerState({
+    turn: 3,
+    nudges: {},
+    directWork: { count: 5, lastTool: 'write', overrides: 0, turn: 0, files: [] },
+  });
+  const guard = delegationGuard(STRICT, ledgerOfWith(state));
+  let denials = 0;
+  for (let i = 0; i < 3; i += 1) {
+    const call = execFor('ops_replace', { pattern: `p${i}`, replacement: `r${i}` });
+    if (typeof guard(call) === 'string') denials += 1;
+    assert.equal(guard(call), undefined, 'exact retry always passes');
+    state.directWork.count = 5; // the fold re-counts the next production call
+  }
+  assert.equal(denials, 3, 'every fresh call is denied once');
+  assert.equal(state.directWork.overrides, 3, 'overrides survive the absent exec.turn');
+  assert.equal(state.nudges?.escalated, true, 'reaching the budget escalates');
+});
+
+test('an explicit exec.turn still resets the budget', () => {
+  const state = ledgerState({
+    turn: 1,
+    nudges: {},
+    directWork: { count: 5, lastTool: 'write', overrides: 2, turn: 1, files: [] },
+  });
+  const guard = delegationGuard(STRICT, ledgerOfWith(state));
+  assert.equal(typeof guard(execFor('write', WRITE, { turn: 4 })), 'string', 'new turn: over threshold again');
+  assert.equal(state.directWork.overrides, 0, 'a real turn boundary clears the budget');
+  assert.equal(state.directWork.turn, 4);
 });
 
 test('advise mode never denies', () => {
