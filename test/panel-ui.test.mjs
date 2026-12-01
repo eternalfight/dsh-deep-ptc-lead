@@ -950,6 +950,21 @@ test('panel sections reorder by drag or keyboard, and the order is remembered', 
   assert.deepEqual(JSON.parse(storage.get('dsh-deep-ptc-lead:panel-order')), ['environment', 'ssh', 'lead', 'leadTeam', 'sleep', 'creative', 'project', 'agents', 'jobs', 'tools', 'outputs'], 'hidden sections keep a place too');
 });
 
+test('a section added in a later version lands where the default order puts it, not at the bottom', async () => {
+  // A panel order saved before the lead sections existed. Appending the unknown keys would push both
+  // below "tools" — the one place nobody scrolls to looking for the lead controls.
+  const storage = new Map([['dsh-deep-ptc-lead:panel-order', JSON.stringify(['environment', 'sleep', 'creative', 'project', 'agents', 'jobs', 'outputs', 'ssh', 'tools'])]]);
+  const f = fixture({ snapshot: windows(), storage });
+  await withPanel(f, {}, async view => {
+    assert.deepEqual(sections(view), ['environment', 'leadMode', 'sleepSection', 'creativeSwitch', 'projectTab', 'agentsTitle', 'jobsTitle', 'outputsTitle', 'sshTitle', 'toolsSection']);
+  });
+  // A custom order is still respected around the inserted key, and garbage is ignored.
+  const custom = new Map([['dsh-deep-ptc-lead:panel-order', JSON.stringify(['tools', 'ssh', 'nonsense', 'environment'])]]);
+  await withPanel(fixture({ snapshot: windows(), storage: custom }), {}, async view => {
+    assert.deepEqual(sections(view).slice(0, 4), ['toolsSection', 'sshTitle', 'environment', 'leadMode']);
+  });
+});
+
 test('the panel location setting moves the whole panel into the right sidebar tab', async () => {
   const storage = new Map();
   const opened = [];

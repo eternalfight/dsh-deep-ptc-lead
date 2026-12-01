@@ -2200,9 +2200,23 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-lead', factory: require => {
   // The order of the side panel's sections, chosen by dragging their handles; kept per browser.
   const SECTION_ORDER_KEY = `${PLUGIN}:panel-order`;
   const SECTION_KEYS = ['environment', 'lead', 'leadTeam', 'sleep', 'creative', 'project', 'agents', 'jobs', 'outputs', 'ssh', 'tools'];
+  // A section the stored order never saw (one added in a later version) belongs where the default
+  // order puts it: right after the nearest default predecessor that the stored order does know.
+  // Appending it to the end instead would drop a new section below everything the user had, which is
+  // where nobody looks for it.
   function normalizeOrder(value) {
     const known = Array.isArray(value) ? value.filter((key, index) => SECTION_KEYS.includes(key) && value.indexOf(key) === index) : [];
-    return [...known, ...SECTION_KEYS.filter(key => !known.includes(key))];
+    const order = [...known];
+    for (const [index, key] of SECTION_KEYS.entries()) {
+      if (order.includes(key)) continue;
+      let at = 0;
+      for (let back = index - 1; back >= 0; back -= 1) {
+        const anchor = order.indexOf(SECTION_KEYS[back]);
+        if (anchor >= 0) { at = anchor + 1; break; }
+      }
+      order.splice(at, 0, key);
+    }
+    return order;
   }
   const SECTION_ORDER = {
     value: undefined, subs: new Set(),
