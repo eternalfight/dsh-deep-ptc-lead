@@ -115,6 +115,10 @@ async function withSettings(f, body) {
   try { await body(view); } finally { await act(async () => view.unmount()); }
 }
 const radios = view => view.root.findAllByProps({ role: 'radio' });
+// The environment section is the panel's first; the Lead controls below it render radios of their own.
+const envOf = view => view.root.findAllByType('section')[0];
+const envRadios = view => envOf(view).findAllByProps({ role: 'radio' });
+const envChecked = view => envRadios(view).find(node => node.props['aria-checked']).props.children;
 const checked = view => radios(view).find(node => node.props['aria-checked']).props.children;
 const text = view => JSON.stringify(view.toJSON());
 const visibleText = node => typeof node === 'string' ? node : node.children.map(visibleText).join(' ');
@@ -142,11 +146,11 @@ test('the panel uses the composer dock and its own settings page, with a hint fo
 test('the panel holds the environment switch, outputs, SSH and tool state', async () => {
   const f = fixture({ snapshot: windows() });
   await withPanel(f, {}, async view => {
-    assert.deepEqual(radios(view).map(node => node.props.children), ['envAuto', 'WSL', 'PowerShell', 'Bash']);
-    assert.equal(checked(view), 'PowerShell');
+    assert.deepEqual(envRadios(view).map(node => node.props.children), ['envAuto', 'WSL', 'PowerShell', 'Bash']);
+    assert.equal(envChecked(view), 'PowerShell');
     assert.match(text(view), /envForNew/u, 'the switch applies to new sessions');
     assert.ok(view.root.findAllByType('button').some(node => node.props['aria-label'] === 'toolReset'));
-    assert.deepEqual(sections(view), ['environment', 'sleepSection', 'creativeSwitch', 'projectTab', 'agentsTitle', 'jobsTitle', 'outputsTitle', 'sshTitle', 'toolsSection']);
+    assert.deepEqual(sections(view), ['environment', 'leadMode', 'sleepSection', 'creativeSwitch', 'projectTab', 'agentsTitle', 'jobsTitle', 'outputsTitle', 'sshTitle', 'toolsSection']);
     assert.equal(view.root.findAllByProps({ role: 'switch', 'aria-label': 'visualEffects' }).length, 0, 'the effects switch lives in settings');
     assert.ok(view.root.findAll(node => node.props.title === 'outputsEmpty').length > 0);
     assert.ok(view.root.findAll(node => node.props.title === 'sshEmpty').length > 0);
@@ -168,13 +172,13 @@ test('the creative mode switch persists both transitions for new sessions', asyn
 test('switching environment writes the host form at its current revision and drops a shell of another family', async () => {
   const f = fixture({ snapshot: windows() });
   await withPanel(f, {}, async view => {
-    await act(async () => { radios(view).find(node => node.props.children === 'WSL').props.onClick(); });
+    await act(async () => { envRadios(view).find(node => node.props.children === 'WSL').props.onClick(); });
     assert.deepEqual(plain(f.writes.at(-1)), { ops: [
       { op: 'set', path: ['environment'], value: 'wsl' }, { op: 'set', path: ['shellExecutable'], value: '' }], revision: 7 });
-    assert.equal(checked(view), 'WSL');
+    assert.equal(envChecked(view), 'WSL');
     assert.match(text(view), /envSaved/u);
-    await act(async () => { view.root.findByProps({ className: 'dpt-input' }).props.onChange({ target: { value: ' Ubuntu ' } }); });
-    await act(async () => { await view.root.findByProps({ className: 'dpt-field' }).props.onSubmit({ preventDefault() {} }); });
+    await act(async () => { envOf(view).findAllByProps({ className: 'dpt-input' })[0].props.onChange({ target: { value: ' Ubuntu ' } }); });
+    await act(async () => { await envOf(view).findAllByProps({ className: 'dpt-field' })[0].props.onSubmit({ preventDefault() {} }); });
     assert.deepEqual(plain(f.writes.at(-1)), { ops: [{ op: 'set', path: ['wslDistribution'], value: 'Ubuntu' }], revision: 8 });
   });
 });
@@ -182,19 +186,19 @@ test('switching environment writes the host form at its current revision and dro
 test('choosing the current environment writes nothing, and a rejected write is reported', async () => {
   const f = fixture({ snapshot: windows(), mutate: async () => false });
   await withPanel(f, {}, async view => {
-    await act(async () => { radios(view).find(node => node.props.children === 'PowerShell').props.onClick(); });
+    await act(async () => { envRadios(view).find(node => node.props.children === 'PowerShell').props.onClick(); });
     assert.equal(f.writes.length, 0);
-    await act(async () => { radios(view).find(node => node.props.children === 'envAuto').props.onClick(); });
+    await act(async () => { envRadios(view).find(node => node.props.children === 'envAuto').props.onClick(); });
     assert.deepEqual(plain(f.writes.map(write => write.ops)), [[{ op: 'set', path: ['environment'], value: 'auto' }]]);
     assert.match(text(view), /envFailed/u);
-    assert.equal(checked(view), 'PowerShell');
+    assert.equal(envChecked(view), 'PowerShell');
   });
 });
 
 test('a read-only form shows the environment without allowing a switch', async () => {
   const f = fixture({ snapshot: { ...windows(), writable: false } });
   await withPanel(f, {}, async view => {
-    assert.ok(radios(view).every(node => node.props.disabled));
+    assert.ok(envRadios(view).every(node => node.props.disabled));
     assert.match(text(view), /readOnly/u);
   });
 });
@@ -206,7 +210,7 @@ test('Windows Bash writes the environment and executable together from the panel
     assert.equal(f.writes.length, 0);
     const exe = 'C:/Program Files/Niubash/bash.exe';
     await act(async () => view.root.findByProps({ 'aria-label': 'bashPath' }).props.onChange({ target: { value: ` ${exe} ` } }));
-    await act(async () => view.root.findByProps({ className: 'dpt-field' }).props.onSubmit({ preventDefault() {} }));
+    await act(async () => envOf(view).findAllByProps({ className: 'dpt-field' })[0].props.onSubmit({ preventDefault() {} }));
     assert.deepEqual(plain(f.writes), [{ ops: [
       { op: 'set', path: ['environment'], value: 'bash' }, { op: 'set', path: ['shellExecutable'], value: exe },
     ], revision: 7 }]);
@@ -223,13 +227,13 @@ test('subagents keep live state indicators and show only their names and same-ro
   byId: { 'child-3': { running: true }, 'child-2': { projectionValues: { subagentTiming: { settledMs: 75_000, lastTurnCompleted: true },
     tokenUsage: { uncachedInputTokens: 1000, outputTokens: 500, cacheReadTokens: 10_000, cacheWriteTokens: 0 } } } } };
   await withPanel(f, { sessions }, async view => {
-    assert.deepEqual(radios(view).map(node => node.props.children), ['Auto', 'Zsh', 'Bash']);
+    assert.deepEqual(envRadios(view).map(node => node.props.children), ['Auto', 'Zsh', 'Bash']);
     const rows = view.root.findAllByProps({ className: 'dpt-agent' });
     assert.deepEqual(rows.map(node => node.props['data-state']), ['running', 'completed', 'running']);
     assert.deepEqual(rows.map(visibleText), [' Research', ' Report 1m 15s', ' Live']);
     assert.equal(rows[1].children.at(-1).props.className, 'dpt-agent-duration');
     assert.equal(rows[1].props['aria-label'], 'Report · Done', 'the state remains accessible without visible status text');
-    assert.deepEqual(sections(view).slice(0, 6), ['Execution environment', 'Deep sleep mode', 'Deep creative mode', 'Project cards', 'Subagents', 'Background jobs']);
+    assert.deepEqual(sections(view).slice(0, 7), ['Execution environment', 'Lead mode', 'Deep sleep mode', 'Deep creative mode', 'Project cards', 'Subagents', 'Background jobs']);
   });
 });
 
@@ -926,24 +930,24 @@ test('panel sections reorder by drag or keyboard, and the order is remembered', 
       assert.equal(view.root.findAll(node => node.props?.className === 'dpt-sortable' && node.props['data-drop']).length, 1, 'a drop line shows');
       await act(async () => gripOf(key).props.onPointerUp({ clientX: 0, clientY }));
     };
-    assert.deepEqual(order(), ['environment', 'sleepSection', 'creativeSwitch', 'projectTab', 'agentsTitle', 'jobsTitle', 'outputsTitle', 'sshTitle', 'toolsSection']);
+    assert.deepEqual(order(), ['environment', 'leadMode', 'sleepSection', 'creativeSwitch', 'projectTab', 'agentsTitle', 'jobsTitle', 'outputsTitle', 'sshTitle', 'toolsSection']);
     // Drag SSH onto the upper half of the environment section: it moves to the top.
     await drag('ssh', 10);
-    assert.deepEqual(order(), ['sshTitle', 'environment', 'sleepSection', 'creativeSwitch', 'projectTab', 'agentsTitle', 'jobsTitle', 'outputsTitle', 'toolsSection']);
+    assert.deepEqual(order(), ['sshTitle', 'environment', 'leadMode', 'sleepSection', 'creativeSwitch', 'projectTab', 'agentsTitle', 'jobsTitle', 'outputsTitle', 'toolsSection']);
     // Drag SSH onto the lower half of output files: it lands after them.
     under = { key: 'outputs', top: 0 };
     await drag('ssh', 90);
-    assert.deepEqual(order(), ['environment', 'sleepSection', 'creativeSwitch', 'projectTab', 'agentsTitle', 'jobsTitle', 'outputsTitle', 'sshTitle', 'toolsSection']);
+    assert.deepEqual(order(), ['environment', 'leadMode', 'sleepSection', 'creativeSwitch', 'projectTab', 'agentsTitle', 'jobsTitle', 'outputsTitle', 'sshTitle', 'toolsSection']);
     under = { key: 'environment', top: 0 };
     await drag('ssh', 10);
-    assert.deepEqual(order(), ['sshTitle', 'environment', 'sleepSection', 'creativeSwitch', 'projectTab', 'agentsTitle', 'jobsTitle', 'outputsTitle', 'toolsSection']);
+    assert.deepEqual(order(), ['sshTitle', 'environment', 'leadMode', 'sleepSection', 'creativeSwitch', 'projectTab', 'agentsTitle', 'jobsTitle', 'outputsTitle', 'toolsSection']);
     // Keyboard: the tool state section moves up one place.
-    await act(async () => grips()[8].props.onKeyDown({ key: 'ArrowUp', preventDefault() {} }));
-    assert.deepEqual(order(), ['sshTitle', 'environment', 'sleepSection', 'creativeSwitch', 'projectTab', 'agentsTitle', 'jobsTitle', 'toolsSection', 'outputsTitle']);
+    await act(async () => grips()[9].props.onKeyDown({ key: 'ArrowUp', preventDefault() {} }));
+    assert.deepEqual(order(), ['sshTitle', 'environment', 'leadMode', 'sleepSection', 'creativeSwitch', 'projectTab', 'agentsTitle', 'jobsTitle', 'toolsSection', 'outputsTitle']);
     await act(async () => grips()[0].props.onKeyDown({ key: 'ArrowDown', preventDefault() {} }));
-    assert.deepEqual(order(), ['environment', 'sshTitle', 'sleepSection', 'creativeSwitch', 'projectTab', 'agentsTitle', 'jobsTitle', 'toolsSection', 'outputsTitle']);
+    assert.deepEqual(order(), ['environment', 'sshTitle', 'leadMode', 'sleepSection', 'creativeSwitch', 'projectTab', 'agentsTitle', 'jobsTitle', 'toolsSection', 'outputsTitle']);
   });
-  assert.deepEqual(JSON.parse(storage.get('dsh-deep-ptc-lead:panel-order')), ['environment', 'ssh', 'sleep', 'creative', 'project', 'agents', 'jobs', 'tools', 'outputs'], 'hidden sections keep a place too');
+  assert.deepEqual(JSON.parse(storage.get('dsh-deep-ptc-lead:panel-order')), ['environment', 'ssh', 'lead', 'leadTeam', 'sleep', 'creative', 'project', 'agents', 'jobs', 'tools', 'outputs'], 'hidden sections keep a place too');
 });
 
 test('the panel location setting moves the whole panel into the right sidebar tab', async () => {

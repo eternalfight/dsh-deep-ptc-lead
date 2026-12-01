@@ -2128,6 +2128,7 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-lead', factory: require => {
     const sessions = typeof useSessions === 'function' ? useSessions(state => state) : undefined;
     const preset = projectionValue(useProjection, 'agentPreset');
     const activity = projectionValue(useProjection, 'deepPtcActivity');
+    const lead = projectionValue(useProjection, LEAD_STATE_KEY);
     const [now, setNow] = React.useState(() => Date.now());
     const deep = preset === 'deep-ptc';
     const rowsRef = React.useRef({ at: 0, rows: [] });
@@ -2145,6 +2146,11 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-lead', factory: require => {
         !deep ? h('section', { className: 'dpt-side-section' }, h('p', { className: 'dpt-side-note' }, t('sideOtherMode'))) : null,
         h(SortableSections, { t, sections: [
         { key: 'environment', label: t('environment'), node: form ? h(EnvironmentSection, { form, t }) : null },
+        // Lead strength lives in the panel as well as on the settings page: the panel is where a lead
+        // conversation actually looks when it wants to raise the cap, and the settings page stays the
+        // place for a fresh conversation that has no panel yet.
+        { key: 'lead', label: t('leadMode'), node: form ? h(LeadSettingsSection, { form, t }) : null },
+        { key: 'leadTeam', label: t('leadTitle'), node: deep && lead?.leadSession ? h(LeadTeamSection, { lead, t }) : null },
         { key: 'sleep', label: t('sleepSection'), node: deep && formValue(form, 'deepSleep') !== false && typeof runSleep === 'function'
           ? h(DeepSleepSection, { sessionId, useProjection, runSleep, t }) : null },
         { key: 'creative', label: t('creativeSwitch'), node: deep && form ? h(CreativeSection, { form, runVirtual, useProjection, t }) : null },
@@ -2193,7 +2199,7 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-lead', factory: require => {
 
   // The order of the side panel's sections, chosen by dragging their handles; kept per browser.
   const SECTION_ORDER_KEY = `${PLUGIN}:panel-order`;
-  const SECTION_KEYS = ['environment', 'sleep', 'creative', 'project', 'agents', 'jobs', 'outputs', 'ssh', 'tools'];
+  const SECTION_KEYS = ['environment', 'lead', 'leadTeam', 'sleep', 'creative', 'project', 'agents', 'jobs', 'outputs', 'ssh', 'tools'];
   function normalizeOrder(value) {
     const known = Array.isArray(value) ? value.filter((key, index) => SECTION_KEYS.includes(key) && value.indexOf(key) === index) : [];
     return [...known, ...SECTION_KEYS.filter(key => !known.includes(key))];
