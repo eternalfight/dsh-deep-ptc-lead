@@ -1,5 +1,23 @@
 # Deep PTC 测试报告 / Test report
 
+## 1.11.0 · 2026-12-01
+
+- Windows、Node 24：550 项测试全部通过（447 项是 2.6.5 基线加 1 项设置页新增，103 项属 Lead 层），`npm run check` 通过（version 1.11.0、verifiedUpstream 0.2.2-rc.1、officialTopLevelRows 23、personaWords 1924、environmentsChecked 10、peerPackages 2）。
+- Lead 层单测 9 个文件、103 项：台账折叠（生产/协调/验证三类调用、目标、任务板、花名册、job、去重）、身份锚文本、persona 段替换、两个守卫、并发上限、看门狗、radar、compaction、挂载 Config schema 与 apply 级接线。
+- 计数规则修正的验证：`tool/ptc-dispatch-start` 计为生产调用、`run_code` 传输层计为中立、协调子调用把连续数清零、同一 `subCallId` 去重、旧规则写下的连续数在加载时退役。用一份记录下来的 4526 行真实会话日志重放该折叠，得到 393 次派发（178 次生产、34 次协调）、最终连续数 49；旧规则对同一份日志报 486。
+- 实机核对（Windows，DSH 0.2.2-rc.1，`deep-ptc` 预设会话）：会话日志里出现 25 次 `【LEAD LEDGER】` 注入，persona 段为 `## You are the Team Lead`，投影行 `deepPtcLeadState` 落在会话投影缓存里（`turn=62`、`count=49`、`rule=2`）。
+- 设置页：Lead 控件与新面板卡同用一个宿主表单，保存走原子版本化写入；数字行是 `div` 而非 `<form>`，避免在设置页里嵌套第二个表单。
+- 未在本机真机验证：`node scripts/check-parity.mjs` 与 `node scripts/check-lead.mjs` 需要 Linux/macOS 上的 `PTC_RUNTIME_MODULES` 宿主模块树，Windows 本机未跑。
+- 未安装到活动 profile；1.11.0 只发布到 GitHub 与 npm。
+
+- Windows and Node 24: all 550 tests passed (447 from the 2.6.5 baseline plus one new settings-page test, and 103 for the lead layer) and `npm run check` passed (version 1.11.0, verifiedUpstream 0.2.2-rc.1, officialTopLevelRows 23, personaWords 1924, environmentsChecked 10, peerPackages 2).
+- Lead layer: 103 tests across 9 files - ledger folding (production, coordination and verification calls, objective, task board, roster, jobs, dedupe), anchor text, persona section replacement, both guards, the concurrency cap, the watchdog, radar, compaction, and the mount Config schema plus apply-level wiring.
+- Counting fix verification: `tool/ptc-dispatch-start` counts as production, the `run_code` transport counts as neutral, a coordination sub-call resets the streak, the same `subCallId` is deduped, and a streak written under the old rule retires on load. Replaying a recorded 4,526-line real session through the fold gives 393 dispatches (178 production, 34 coordination) and a final streak of 49, where the old rule reported 486 on the same log.
+- Checked on a real session (Windows, DSH 0.2.2-rc.1, a `deep-ptc` conversation): 25 `【LEAD LEDGER】` injections in the session log, the persona section reading `## You are the Team Lead`, and the `deepPtcLeadState` projection in the session projection cache (`turn=62`, `count=49`, `rule=2`).
+- Settings page: the lead controls write through the same host form as the panel card, with revisioned atomic writes; the number rows are `div` elements rather than `<form>` so the settings page never nests a second form.
+- Not verified on this machine: `node scripts/check-parity.mjs` and `node scripts/check-lead.mjs` need a Linux/macOS `PTC_RUNTIME_MODULES` host module tree and were not run on Windows.
+- Not installed into the active profile; 1.11.0 was published to GitHub and npm only.
+
 ## 2.6.5 · 2026-12-01
 
 - Windows、Node 24：446 项测试（445 通过、1 跳过）与 npm run check 通过。新增 9 项：工作区归属匹配、嵌套工作区取最长包含匹配、子目录会话归属、无工作区服务时回退、嵌套工作区读隔离、写隔离与面板路径。
