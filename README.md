@@ -1,6 +1,6 @@
 # Deep PTC mode
 
-[中文](README.zh.md) · MIT · **1.11.0**
+[中文](README.zh.md) · MIT · **1.12.0**
 
 [Changelog](CHANGELOG.md) · [Test report](TEST_REPORT.md) · [Plugin workflows and verification](COMPATIBILITY.md)
 
@@ -517,10 +517,10 @@ Requires Node `>=24` and DSH `>=0.2.2-rc.1`. The installer rejects the current p
 plugin_manager({ action: "install_bundle", target: "github:eternalfight/dsh-deep-ptc-lead" })
 // Or from a local checkout or archive:
 plugin_manager({ action: "install_bundle", target: "C:\\path\\to\\dsh-deep-ptc-lead" })
-// Or target: "C:\\path\\to\\dsh-deep-ptc-lead-1.11.0.tgz"
+// Or target: "C:\\path\\to\\dsh-deep-ptc-lead-1.12.0.tgz"
 ```
 
-The repository locator installs what was actually pushed to `https://github.com/eternalfight/dsh-deep-ptc-lead`, tag `v1.11.0`; a local upgrade does not publish to GitHub or npm.
+The repository locator installs what was actually pushed to `https://github.com/eternalfight/dsh-deep-ptc-lead`, tag `v1.12.0`; a local upgrade does not publish to GitHub or npm.
 
 This fork is not on npm: the name `dsh-deep-ptc-mode` on npm belongs to upstream and already carries its own 2.6.5, and `dsh-deep-ptc-lead` has not been published yet. Use the repository locator, a local checkout or the `.tgz` from `npm pack` until a release is published under its own name.
 

@@ -2,7 +2,7 @@
 
 你的需求被整理成「本次任务」：在一张卡里逐条确认，进行中显示在输入框上方，完成或放弃后归档进特点卡片，留下整个工作区的任务记录。模型发出的结果卡片自动并排，审批、提问和提案在对话里即时出现、互不排队。卡片等你时有提示音和右下角弹窗（音量可调、可换成自己的音频片段），手机上的 DSH Go 也能回答；模型可以自己打开虚拟 DSH 测试插件。想先去睡一觉时打开侧边栏的**深度睡眠**：模型把还缺的问题一次问完，你确认设定后它自己跑到目标完成，中途不再打断你。
 
-[English](README.md) · MIT · 当前版本 **1.11.0**
+[English](README.md) · MIT · 当前版本 **1.12.0**
 
 [更新日志](CHANGELOG.md) · [测试报告](TEST_REPORT.md) · [插件协作与验证范围](COMPATIBILITY.md)
 
@@ -521,10 +521,10 @@ Deep PTC 可以把其他插件提供的能力接进同一项任务：用 **DrawA
 plugin_manager({ action: "install_bundle", target: "github:eternalfight/dsh-deep-ptc-lead" })
 // 也可从本地目录或安装包安装：
 plugin_manager({ action: "install_bundle", target: "C:\\path\\to\\dsh-deep-ptc-lead" })
-// 或 target: "C:\\path\\to\\dsh-deep-ptc-lead-1.11.0.tgz"
+// 或 target: "C:\\path\\to\\dsh-deep-ptc-lead-1.12.0.tgz"
 ```
 
-GitHub 地址安装的是确实推到 `https://github.com/eternalfight/dsh-deep-ptc-lead` 上的内容（tag `v1.11.0`）；本地升级不会自动发布到 GitHub/npm。
+GitHub 地址安装的是确实推到 `https://github.com/eternalfight/dsh-deep-ptc-lead` 上的内容（tag `v1.12.0`）；本地升级不会自动发布到 GitHub/npm。
 
 本分支尚未上 npm：npm 上的 `dsh-deep-ptc-mode` 属于上游，已由其自己发到 2.6.5；`dsh-deep-ptc-lead` 还没发布。在此之前用 GitHub 地址、本地目录，或 `npm pack` 出来的 `.tgz` 安装。
 
