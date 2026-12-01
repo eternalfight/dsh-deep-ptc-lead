@@ -497,13 +497,17 @@ Deep PTC 可以把其他插件提供的能力接进同一项任务：用 **DrawA
 本地目录或构建产物可通过插件管理器安装：
 
 ```js
-plugin_manager({ action: "install_bundle", target: "dsh-deep-ptc-lead@1.11.0" })
+plugin_manager({ action: "install_bundle", target: "github:eternalfight/dsh-deep-ptc-lead" })
 // 也可从本地目录或安装包安装：
 plugin_manager({ action: "install_bundle", target: "C:\\path\\to\\dsh-deep-ptc-lead" })
 // 或 target: "C:\\path\\to\\dsh-deep-ptc-lead-1.11.0.tgz"
 ```
 
-GitHub 地址：`github:eternalfight/dsh-deep-ptc-lead`。该地址安装远端实际内容；本地升级不会自动发布到 GitHub/npm。
+GitHub 地址安装的是确实推到 `https://github.com/eternalfight/dsh-deep-ptc-lead` 上的内容（tag `v1.11.0`）；本地升级不会自动发布到 GitHub/npm。
+
+本分支尚未上 npm：npm 上的 `dsh-deep-ptc-mode` 属于上游，已由其自己发到 2.6.5；`dsh-deep-ptc-lead` 还没发布。在此之前用 GitHub 地址、本地目录，或 `npm pack` 出来的 `.tgz` 安装。
+
+安装前先从同一 profile 卸载旧的 `dsh-deep-ptc-mode`：两者都声明预设 id `deep-ptc` 与设置行 `deep-ptc-settings`，同时装着会挂起两行同名条目。
 
 已有旧版时，安装同一个 bundle 即更新。从只有 persona 的旧版切到 1.3.0，需要宿主重新加载插件；桌面端若未出现设置卡片，可重新打开应用。安装不会将其他新任务的默认模式改为深度 PTC。
 

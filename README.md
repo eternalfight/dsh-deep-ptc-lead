@@ -493,13 +493,17 @@ A prompt changes the model's working tendency, not the real token limit or billi
 Requires Node `>=24` and DSH `>=0.2.2-rc.1`. The installer rejects the current package on DSH `0.2.1-rc.5` based on its manifest. macOS/Zsh checks cover configuration, argv and tool mounting.
 
 ```js
-plugin_manager({ action: "install_bundle", target: "dsh-deep-ptc-lead@1.11.0" })
+plugin_manager({ action: "install_bundle", target: "github:eternalfight/dsh-deep-ptc-lead" })
 // Or from a local checkout or archive:
 plugin_manager({ action: "install_bundle", target: "C:\\path\\to\\dsh-deep-ptc-lead" })
 // Or target: "C:\\path\\to\\dsh-deep-ptc-lead-1.11.0.tgz"
 ```
 
-Repository locator: `github:eternalfight/dsh-deep-ptc-lead`. It installs content actually published there; a local upgrade does not publish to GitHub or npm.
+The repository locator installs what was actually pushed to `https://github.com/eternalfight/dsh-deep-ptc-lead`, tag `v1.11.0`; a local upgrade does not publish to GitHub or npm.
+
+This fork is not on npm: the name `dsh-deep-ptc-mode` on npm belongs to upstream and already carries its own 2.6.5, and `dsh-deep-ptc-lead` has not been published yet. Use the repository locator, a local checkout or the `.tgz` from `npm pack` until a release is published under its own name.
+
+Uninstall the older `dsh-deep-ptc-mode` bundle from the same profile first. Both declare the preset id `deep-ptc` and the settings row `deep-ptc-settings`, so keeping both installed mounts two rows with the same name.
 
 Installing the same bundle updates it. Upgrading from the persona-only release requires a Host plugin reload; reopen the app if the settings card has not appeared. Installation does not change the default mode for unrelated new sessions.
 
