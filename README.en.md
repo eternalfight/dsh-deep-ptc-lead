@@ -13,6 +13,7 @@ The panel sits beside the conversation and shows the environment, Deep sleep mod
 - **Night shift**: the lead starts one from the conversation and then stops asking for anyone. Four hard budgets (wall clock, goal rounds, three idle rounds, the same error three times) are checked on every pre-step, and hitting one pauses the goal, delivers a closing report and waits for the user. It needs no schedule and no confirmation card; continuity comes from the host's own goal-round driver.
 - **Only the conversation can start it**: `deep_night action=start` is refused unless the user spoke in this turn, so a goal round cannot extend its own shift.
 - **Settings**: a `lead.night` block holds the two budgets, the idle and error limits and the switch, in the Lead area of the plugin's settings page.
+- **Fix: the lead controls are back in the side panel**: rebuilding the panel's section list for upstream 2.6.5 dropped both lead entries, so the mode switch, the teammate cap and the night budgets were reachable only from the settings page and the team section (board, background jobs, direct streak) stopped rendering at all. Both are back, right after the environment section; the settings page keeps its copy for a conversation that has no panel yet, and both share one form object.
 
 ## Changes in 1.11.0
 

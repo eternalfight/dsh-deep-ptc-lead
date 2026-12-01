@@ -12,6 +12,7 @@
 - **收工报告**列出：跑了多久多少轮、因为什么收工、清单完成几项、没做完的是哪些、夜里替你定了哪些主意、还没解决的报错。
 - **设置**：`lead.night` 子配置——`enabled`（默认开）、`maxHours`（1–24，默认 8）、`maxRounds`（1–200，默认 60）、`idleRounds`（1–10，默认 3）、`repeatErrors`（1–10，默认 3）。控件在插件设置页的 Lead 区。
 - **锚点带夜班状态**：夜班跑着时 `【LEAD LEDGER】` 多一行「夜班：进行中，剩 N 分钟、第 X/Y 轮，清单 D/T」。压缩发生在夜班中途时，模型仍知道自己在夜班上、不许提问——此前它只会看到一份没有夜班的账本，于是又开始问用户要确认。
+- **修复：侧边面板里回来了 Lead 区**。移植到上游 2.6.5 时侧边面板的分区清单漏掉了 Lead 两节，于是 `LeadSettingsSection` 成了没人引用的死代码——Lead 模式、最多并发队友、夜班预算这些控件只剩设置页还有，`LeadTeamSection`（看板/后台作业/直写连击）也整个不再出现。现在两节都回到面板里、紧跟在执行环境之后：正在跑的 lead 会话看的是面板，设置页留给还没有面板的新会话，两处共用一个 form 对象。
 - **实测**：`node --test` 570 项全过（含夜班 9 条契约、6 条安装层、2 条锚点夜间行）；`npm run check` 六项指标不变。
 - **仓库首页改为中文**：`README.md` 现在就是中文版（GitHub 只渲染这个名字），英文版移到 `README.en.md`；两个语言文件互相链接，`locale/zh.json` 的 `meta.detail` 仍指向 `README.md`，`locale/en.json` 指向 `README.en.md`。
 
@@ -25,6 +26,7 @@
 - **Settings**: a `lead.night` block — `enabled` (default on), `maxHours` (1–24, default 8), `maxRounds` (1–200, default 60), `idleRounds` (1–10, default 3), `repeatErrors` (1–10, default 3). The controls sit in the Lead area of the plugin's settings page.
 - **The anchor carries the shift**: while one runs, the `【LEAD LEDGER】` block gains a line - 夜班：进行中，剩 N 分钟、第 X/Y 轮，清单 D/T. A compaction mid-shift therefore cannot leave a model reading a ledger with no shift in it and going back to asking the user for confirmation.
 - **Measured**: `node --test` passes 570 tests, including nine night-shift contract tests, six apply-level ones and two for the anchor line; the six `npm run check` metrics are unchanged.
+- **Fix: the lead controls are back in the side panel.** Rebuilding the panel's section list during the port to upstream 2.6.5 dropped both lead entries, which left `LeadSettingsSection` as dead code — the mode switch, the teammate cap and the night budgets were only reachable from the settings page — and stopped `LeadTeamSection` (board, background jobs, direct streak) from rendering at all. Both sections are back, right after the environment section: a running lead conversation reads the panel, the settings page serves one that has no panel yet, and both share the same form object.
 - **The repository front page is now Chinese**: `README.md` is the Chinese edition (the only name GitHub renders) and the English one moved to `README.en.md`; the two link to each other, `locale/zh.json` points `meta.detail` at `README.md` and `locale/en.json` at `README.en.md`.
 
 ## 1.11.0 — 2026-12-01
