@@ -1,5 +1,23 @@
 # Deep PTC 测试报告 / Test report
 
+## 1.12.0 · 2026-12-01
+
+- Windows、Node 24：570 项测试全部通过（1.11.0 的 550 项 + 夜班 20 项），`npm run check` 通过（version 1.12.0、verifiedUpstream 0.2.2-rc.1、officialTopLevelRows 23、personaWords 1924、environmentsChecked 10、peerPackages 2）。
+- 夜班契约测试 9 项（`test/lead-night.test.mjs`）：空状态与解析往返、只有用户说话的这一轮才能开工（含目标轮不算）、墙钟 / 轮数 / 连续空轮 / 同错重试四条预算、有产出的轮把空轮计数清零而无产出的轮加一、同一个错累计且成功不计数、收工报告文案（时长与轮数、清单完成度、替用户定的主意、未解决的报错）、守则只在 running 时出现、夜班记录整体替换以便重放复现。
+- 夜班接线测试 6 项（`test/lead-night-apply.test.mjs`）：`install()` 在假宿主上装配出投影（key `deepPtcNight`、stateVersion 1）、`deep_night` 工具与 pre-step 预算检查；用户没说话时 start 被拒；清单为空时 start 被拒；设置里关掉时 start 被拒；非领队会话调用被拒；超预算的夜班在下一次 pre-step 自动收工并把收工报告插到模型前面。
+- 锚点夜间行测试 2 项（`test/lead-anchor.test.mjs`）：running 时锚点倒数第二段输出「夜班：进行中，剩 N 分钟、第 X/Y 轮，清单 D/T」并保持「直写连击」仍是最后一行；off / wrapped / 缺失 / 读取抛错时既不输出该行、也不影响身份锚本身——跨压缩后模型仍知道自己在夜班上、不许提问。
+- 这一组测试暴露并修掉一个真实缺陷：`install()` 原先直接 import 宿主 `@deepseek-ai/dsh-session`，离开宿主就抛 `ERR_MODULE_NOT_FOUND`。现改为与本仓深度睡眠层同形——记录追加器作为第二参数注入（默认仍取宿主实现），测试因此可以在没有宿主模块树的机器上跑。
+- 设置页：Lead 区新增夜班子块（开关 + 四个数字行），写入路径为 `lead.night.<key>`；`test/panel-ui.test.mjs` 新增 1 项断言嵌套路径确实以 `['lead','night','enabled']` 落到宿主表单，且数字行仍是 `div` 不构成第二个 `<form>`。
+- 未真机验证：夜班在真实会话里的整夜连续跑。要验的话，开一个 `deep-ptc` 领队会话，在对话里给出清单并说「开跑夜班」，然后在设置页把 `maxRounds` 临时调到 3 观察三次收工。
+
+- Windows and Node 24: all 570 tests passed (550 from 1.11.0 plus 20 for the night shift) and `npm run check` passed (version 1.12.0, verifiedUpstream 0.2.2-rc.1, officialTopLevelRows 23, personaWords 1924, environmentsChecked 10, peerPackages 2).
+- Night-shift contract tests, 9 (`test/lead-night.test.mjs`): blank state and parse round-trip; only a turn where the user spoke can start a shift (a goal round cannot); each of the four budgets - wall clock, rounds, consecutive idle rounds, repeated error; a round with production resets the idle count while a silent one raises it; the same error accumulates and a success does not count; the closing report text (duration and rounds, checklist completion, decisions taken for the user, unresolved errors); the contract appears only while running; a night record replaces the folded state so a replay reproduces the shift.
+- Night-shift apply tests, 6 (`test/lead-night-apply.test.mjs`): `install()` assembles the projection (key `deepPtcNight`, stateVersion 1), the `deep_night` tool and the pre-step budget check against a fake host; start is refused without the user's words, without a checklist, and when the setting is off; the tool is refused outside a lead session; an over-budget shift closes itself at the next pre-step and puts the closing report in front of the model.
+- Anchor night-line tests, 2 (`test/lead-anchor.test.mjs`): while a shift runs the anchor prints 夜班：进行中，剩 N 分钟、第 X/Y 轮，清单 D/T as its second-to-last line and leaves 直写连击 last; with a finished, absent, or throwing reader it prints no such line and still carries the identity anchor, so a compaction mid-shift cannot leave a model that believes it may ask questions.
+- That group found and fixed a real defect: `install()` imported the host's `@deepseek-ai/dsh-session` directly, so it threw `ERR_MODULE_NOT_FOUND` anywhere without a host module tree. It now takes the record appender as an injectable second argument, the same shape the deep sleep layer in this repo already uses, and the tests run without a host install.
+- Settings page: the Lead area gains a night block (one switch and four number rows) writing to `lead.night.<key>`; `test/panel-ui.test.mjs` gained an assertion that the nested path really reaches the host form as `['lead','night','enabled']` and that the number rows stay `div` elements rather than a second `<form>`.
+- Not verified on a real machine: an actual overnight shift across many turns. To check it, open a `deep-ptc` lead conversation, give it a checklist and say 开跑夜班 in the conversation, then temporarily set `maxRounds` to 3 in the settings to watch it close.
+
 ## 1.11.0 · 2026-12-01
 
 - Windows、Node 24：550 项测试全部通过（447 项是 2.6.5 基线加 1 项设置页新增，103 项属 Lead 层），`npm run check` 通过（version 1.11.0、verifiedUpstream 0.2.2-rc.1、officialTopLevelRows 23、personaWords 1924、environmentsChecked 10、peerPackages 2）。
@@ -8,7 +26,7 @@
 - 实机核对（Windows，DSH 0.2.2-rc.1，`deep-ptc` 预设会话）：会话日志里出现 25 次 `【LEAD LEDGER】` 注入，persona 段为 `## You are the Team Lead`，投影行 `deepPtcLeadState` 落在会话投影缓存里（`turn=62`、`count=49`、`rule=2`）。
 - 设置页：Lead 控件与新面板卡同用一个宿主表单，保存走原子版本化写入；数字行是 `div` 而非 `<form>`，避免在设置页里嵌套第二个表单。
 - 未在本机真机验证：`node scripts/check-parity.mjs` 与 `node scripts/check-lead.mjs` 需要 Linux/macOS 上的 `PTC_RUNTIME_MODULES` 宿主模块树，Windows 本机未跑。
-- 未安装到活动 profile；1.11.0 只发布到 GitHub 与 npm。
+- 未安装到活动 profile；1.11.0 只发布到 GitHub（npm 未登录，本版没有发布到 npm）。
 
 - Windows and Node 24: all 550 tests passed (447 from the 2.6.5 baseline plus one new settings-page test, and 103 for the lead layer) and `npm run check` passed (version 1.11.0, verifiedUpstream 0.2.2-rc.1, officialTopLevelRows 23, personaWords 1924, environmentsChecked 10, peerPackages 2).
 - Lead layer: 103 tests across 9 files - ledger folding (production, coordination and verification calls, objective, task board, roster, jobs, dedupe), anchor text, persona section replacement, both guards, the concurrency cap, the watchdog, radar, compaction, and the mount Config schema plus apply-level wiring.
@@ -16,7 +34,7 @@
 - Checked on a real session (Windows, DSH 0.2.2-rc.1, a `deep-ptc` conversation): 25 `【LEAD LEDGER】` injections in the session log, the persona section reading `## You are the Team Lead`, and the `deepPtcLeadState` projection in the session projection cache (`turn=62`, `count=49`, `rule=2`).
 - Settings page: the lead controls write through the same host form as the panel card, with revisioned atomic writes; the number rows are `div` elements rather than `<form>` so the settings page never nests a second form.
 - Not verified on this machine: `node scripts/check-parity.mjs` and `node scripts/check-lead.mjs` need a Linux/macOS `PTC_RUNTIME_MODULES` host module tree and were not run on Windows.
-- Not installed into the active profile; 1.11.0 was published to GitHub and npm only.
+- Not installed into the active profile; 1.11.0 was published to GitHub only (npm was never logged in, so nothing was pushed there).
 
 ## 2.6.5 · 2026-12-01
 

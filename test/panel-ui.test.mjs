@@ -656,6 +656,26 @@ test('the settings page carries the lead controls next to the environment form',
   } finally { await act(async () => view.unmount()); }
 });
 
+test('the night shift controls sit with the lead controls and write a nested path', async () => {
+  const f = fixture({ snapshot: windows({ lead: { leadMode: 'strict', night: { enabled: true, maxHours: 8 } } }) });
+  const page = f.slots.get('settings.section#deep-ptc');
+  let view;
+  await act(async () => { view = Renderer.create(React.createElement(page.render, {})); });
+  try {
+    assert.equal(view.root.findAllByType('form').length, 1, 'the night rows are not a second form');
+    const hours = view.root.findAllByProps({ 'aria-label': 'leadNightHours' });
+    assert.equal(hours.length, 1, 'the wall-clock budget is editable here');
+    assert.equal(hours[0].parent.type, 'div');
+    assert.equal(hours[0].props.value, '8', 'the saved value is shown, not a blank');
+    const allowed = view.root.findAllByProps({ role: 'radiogroup', 'aria-label': 'leadNightOn' });
+    assert.equal(allowed.length, 1, 'the night shift can be switched off here');
+    const off = allowed[0].findAll(node => node.props.role === 'radio').find(node => node.props.children === 'leadNo');
+    await act(async () => off.props.onClick());
+    // A nested key has to reach the host form as lead.night.enabled, not as a bare "enabled".
+    assert.deepEqual(plain(f.writes.at(-1)), { ops: [{ op: 'set', path: ['lead', 'night', 'enabled'], value: false }], revision: 7 });
+  } finally { await act(async () => view.unmount()); }
+});
+
 test('the settings page holds the form, the effects switch and copyable diagnostics', async () => {
   const f = fixture({ snapshot: windows() });
   const page = f.slots.get('settings.section#deep-ptc');

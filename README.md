@@ -8,6 +8,12 @@ Deep PTC is a DeepSeek Harness agent mode with progress reports, clarifying ques
 
 The panel sits beside the conversation and shows the environment, Deep sleep mode, Deep creative mode with the virtual DSH, subagents, jobs, output files, SSH connections and tool state. The panel width can be dragged. The capsule expands or collapses it; it sits below the composer by default and can move into the toolbar or be hidden. Deep PTC also has its own settings page. Visual effects are lightweight and start off when an appearance plugin is installed.
 
+## Changes in 1.12.0
+
+- **Night shift**: the lead starts one from the conversation and then stops asking for anyone. Four hard budgets (wall clock, goal rounds, three idle rounds, the same error three times) are checked on every pre-step, and hitting one pauses the goal, delivers a closing report and waits for the user. It needs no schedule and no confirmation card; continuity comes from the host's own goal-round driver.
+- **Only the conversation can start it**: `deep_night action=start` is refused unless the user spoke in this turn, so a goal round cannot extend its own shift.
+- **Settings**: a `lead.night` block holds the two budgets, the idle and error limits and the switch, in the Lead area of the plugin's settings page.
+
 ## Changes in 1.11.0
 
 - **Lead mode**: a lead session keeps its role through compaction. A `【LEAD LEDGER】` anchor is re-injected at every pre-step, the persona is rewritten into `## You are the Team Lead`, and production work done solo is counted and, in `strict`, refused.
@@ -190,7 +196,7 @@ Lead mode puts an identity layer over the `deep-ptc` preset. One durable project
 
 | Mechanism | What it does |
 | --- | --- |
-| Identity anchor | The `【LEAD LEDGER】` block at every pre-step, carrying the duties, the roster with silence durations, the board counts and the streak |
+| Identity anchor | The `【LEAD LEDGER】` block at every pre-step, carrying the duties, the roster with silence durations, the board counts, the streak, and - while one runs - the night shift with its remaining minutes and rounds |
 | Persona rewrite | `## Delegate deliberately` becomes `## You are the Team Lead`, in lead sessions only |
 | Solo detection | Two levels. `advise` adds a warning line to the ledger; `strict` denies the call and tells the lead to delegate. Re-issuing the exact same call once is accepted as an override, and past the per-turn cap the ledger says the budget is exhausted |
 | Concurrency cap | `maxConcurrentTeammates` (default 2, 0 off): `spawn_teammate` is refused while that many teammates already run or provision. Teammates already working are untouched |
@@ -207,6 +213,21 @@ To turn it on, set `lead.leadMode` to `strict`. It defaults to `advise`, which o
 The layer has limits worth stating. It acts only on a lead session of the `deep-ptc` preset; a conversation outside that preset gets nothing. In `advise` mode it is advisory — the ledger line is written and the call runs. And it cannot stop a model that ignores a denial reason and keeps retrying: the second identical attempt is treated as an explicit override, so a lead that insists eventually gets its way.
 
 The counting rule was checked against a real recorded session: replaying its 4,526 lines through the fold gave 393 dispatches, 178 of them production work and 34 coordination, for a final streak of 49 rather than the 486 the old transport-based rule reported. The unit tests pin the rules that replay exposed.
+
+## Night shift: it keeps working after the user goes to bed
+
+Deep sleep mode already lets a conversation run for many rounds, but it needs a human to answer a question batch and then click start on a confirmation card, so nobody can leave it running overnight. The night shift removes both of those: the user says 开跑夜班 in the conversation with a checklist, the lead calls `deep_night action=start`, and from then on the host's own goal-round driver keeps starting turns.
+
+| Piece | What it does |
+| --- | --- |
+| The gate | start is refused unless the user spoke in this turn (`user/message` with `source.kind === 'user'`). A goal round starts from `source.kind === 'goal'`, so a shift can never extend itself |
+| The checklist | start requires an objective and a non-empty checklist; `deep_night action=check done=cN` ticks an item, and the closing report counts ticks |
+| The contract | While a shift runs the system prompt says: do not ask, do not wait for confirmation, decide and record with `action=note`, leave verifiable output every round, start from the first unfinished item |
+| The budgets | Wall clock (default 8 hours), goal rounds (default 60), three consecutive rounds with no production call, the same error three times — checked on every pre-step, never on the model's judgement |
+| The stop | Hitting a budget pauses the goal, writes the closing report, delivers it to the conversation and tells the model to report it and wait |
+| The anchor | While a shift runs, the `【LEAD LEDGER】` block carries one more line - 夜班：进行中，剩 N 分钟、第 X/Y 轮，清单 D/T - so a compaction mid-shift cannot leave a model that no longer knows it may not ask questions |
+
+The closing report names how long and how many rounds it ran, why it stopped, which items landed and which did not, what was decided on the user's behalf, and which errors remain. Nothing about the shift is time-of-day based: it starts when asked and stops when a budget runs out, so an afternoon shift and an overnight one behave the same way.
 
 ## Built for “everything is a plugin”
 

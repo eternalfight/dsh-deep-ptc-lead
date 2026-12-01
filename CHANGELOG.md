@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.12.0 — 2026-12-01
+
+新增**夜班模式**：领队在对话里说一声就能开工，之后不再找人确认，跑到预算用完自己收工并交一份收工报告。它补的是深度睡眠模式缺的那一环——深度睡眠要人回答一批问题、再点一次「开始」，所以没人能把它留在夜里。
+
+- **只能由对话点火**。宿主给会话的每一轮都带一个事实：用户这一轮说过话没有（`user/message` 且 `source.kind === 'user'`）。`deep_night action=start` 在用户没说话的这一轮一律拒绝，因此目标轮（`source.kind === 'goal'`）永远无法自己续命。
+- **没有排程、没有卡片**。开工不靠 `schedule`、不靠确认卡；连续跑靠宿主自己的目标轮驱动（`goals.create` 武装后每轮 turn 结束自动再起一轮），停靠四条硬预算。
+- **四条硬预算，卡在每个 pre-step 上**，不依赖模型自觉：墙钟（默认 8 小时）、轮数（默认 60，上限 200）、连续 3 轮没有生产操作、同一个报错重复 3 次。任一条命中就暂停目标、写收工报告、投递到会话，并告诉模型先把报告讲给用户、等下一班。
+- **无人值守守则**在夜班期间进系统提示：不要提问、不要等确认、不要调 `ask_user_question` 或 `deep_sleep`；每个细节自己定并用 `deep_night action=note` 记下理由；每轮必须留可验证产出；新轮先接清单上第一件没做完的事。
+- **清单是有验收标准的清单**。start 必须带 `objective` 和非空 `checklist`，否则拒绝开工；做完一项用 `deep_night action=check done=cN` 打勾，收工报告按打勾算完成度。
+- **收工报告**列出：跑了多久多少轮、因为什么收工、清单完成几项、没做完的是哪些、夜里替你定了哪些主意、还没解决的报错。
+- **设置**：`lead.night` 子配置——`enabled`（默认开）、`maxHours`（1–24，默认 8）、`maxRounds`（1–200，默认 60）、`idleRounds`（1–10，默认 3）、`repeatErrors`（1–10，默认 3）。控件在插件设置页的 Lead 区。
+- **锚点带夜班状态**：夜班跑着时 `【LEAD LEDGER】` 多一行「夜班：进行中，剩 N 分钟、第 X/Y 轮，清单 D/T」。压缩发生在夜班中途时，模型仍知道自己在夜班上、不许提问——此前它只会看到一份没有夜班的账本，于是又开始问用户要确认。
+- **实测**：`node --test` 570 项全过（含夜班 9 条契约、6 条安装层、2 条锚点夜间行）；`npm run check` 六项指标不变。
+
+- **Night shift**: the lead starts one from the conversation, stops asking for anyone, and wraps itself up when a budget runs out, leaving a closing report. It fills the gap deep sleep mode leaves — deep sleep needs a human to answer a question batch and click start, so nobody can leave it running overnight.
+- **Only the conversation can start it.** Every turn carries one fact: whether the user spoke in it (`user/message` with `source.kind === 'user'`). `deep_night action=start` is refused in any turn where they did not, so a goal round (`source.kind === 'goal'`) can never extend its own shift.
+- **No schedule, no cards.** Starting uses neither `schedule` nor a confirmation card; continuity comes from the host's own goal-round driver (`goals.create` armed, so each finished turn starts another), and stopping comes from four hard budgets.
+- **Four hard budgets checked on every pre-step**, never on the model's own judgement: wall clock (default 8 hours), goal rounds (default 60, max 200), three consecutive rounds with no production call, and the same error repeated three times. Hitting one pauses the goal, writes the closing report, delivers it to the conversation, and tells the model to report it and wait for the next shift.
+- **An unattended contract** joins the system prompt while a shift runs: do not ask, do not wait for confirmation, do not call `ask_user_question` or `deep_sleep`; decide each open detail and record the reasoning with `deep_night action=note`; leave verifiable output every round; start each round with the first unfinished checklist item.
+- **A checklist means a checklist with checkable items.** start requires an `objective` and a non-empty `checklist`; an item is ticked with `deep_night action=check done=cN`, and the closing report counts ticks, not intentions.
+- **The closing report** names how long and how many rounds it ran, why it stopped, how many items landed, which did not, what was decided on the user's behalf, and which errors remain.
+- **Settings**: a `lead.night` block — `enabled` (default on), `maxHours` (1–24, default 8), `maxRounds` (1–200, default 60), `idleRounds` (1–10, default 3), `repeatErrors` (1–10, default 3). The controls sit in the Lead area of the plugin's settings page.
+- **The anchor carries the shift**: while one runs, the `【LEAD LEDGER】` block gains a line - 夜班：进行中，剩 N 分钟、第 X/Y 轮，清单 D/T. A compaction mid-shift therefore cannot leave a model reading a ledger with no shift in it and going back to asking the user for confirmation.
+- **Measured**: `node --test` passes 570 tests, including nine night-shift contract tests, six apply-level ones and two for the anchor line; the six `npm run check` metrics are unchanged.
+
 ## 1.11.0 — 2026-12-01
 
 本版是本插件自己的 1.x 线起点，基于上游 `dsh-deep-ptc-mode` 2.6.5 改名发布为 `dsh-deep-ptc-lead`；agent 预设 id 仍是 `deep-ptc`，设置行 id 仍是 `deep-ptc-settings`。在此之上新增 **Lead 模式**：给 Team Lead 用的身份层，让领队在上下文压缩之后仍然记得自己是领队，而不是开始自己把活干完。

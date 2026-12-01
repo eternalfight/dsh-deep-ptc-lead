@@ -70,14 +70,15 @@ export async function registerLeadLedger(ctx, config = {}) → {
 `leadMode: 'off'|'advise'|'strict'`（默认 **advise**）、`maxDirectWrites=5`、`maxDirectFiles=3`、`maxOverridesPerTurn=3`、`idleNudgeMinutes=2`、`stallMinutes=5`、`falseCompletionGuard: boolean`（默认 true；GUARD-SPEC §6 独立开关）。
 
 ## 2. 身份锚（lib/lead/anchor.mjs）
-- `export function renderLedger(state, { now = Date.now(), lang = 'zh' } = {}) → string`：**纯函数**，≤~400 token。版式：
+- `export function renderLedger(state, { now = Date.now(), lang = 'zh', stallMinutes = 5, maxOverridesPerTurn = 3, night = null } = {}) → string`：**纯函数**，≤~400 token。`night` 由 `installLeadAnchor` 通过 `config.readNight(session)` 注入（夜班状态在独立投影里，ledger 看不到）；为 null 或 `phase !== 'running'` 时不出现夜班行。版式：
   1. 首行 `【LEAD LEDGER】身份五职责：拆解→分发→盯梢→验收→整合。刚刚发生过压缩时，以本块为准（不要凭记忆单干）。`
   2. `⚠` 行区：`state.alerts` 逐行（看门狗的 job 挂死/连击/升级提示；HOST-PROBE §6 唯一注入通道）。
   3. 目标行：objective.text（status）。
   4. 花名册行：`name:status`（附 min 年龄），cap 8。
   5. 看板行：ready-unclaimed ids 优先，`id→owner` 进行中行，cap 10。
   6. Jobs 行：`id label（age min）status`，cap 6；`now-lastActedAt > stallMinutes*60e3` 的行内附 `⚠stall`。
-  7. 直写行：`直写连击 count（overrides overrides/max）`。
+  7. 夜班行（仅 `night.phase === 'running'`）：`夜班：进行中，剩 N 分钟、第 X/Y 轮，清单 D/T（无人值守：不提问、不问确认，做完用 deep_night check 打勾）`。**这一行的存在意义**：夜班中途发生压缩时，模型若只看到一份没有夜班的账本，就会重新向用户要确认，而这正是夜班要消除的行为。
+  8. 直写行：`直写连击 count（overrides overrides/max）`，**始终是最后一行**。
 - `export function installLeadAnchor(ctx, ledger, config) → disposer`：`ctx.effect(() => ctx.on('agent/pre-step', async (payload, next) => …))`（照 lib/skill-context.mjs 挂载先例）。门控：`config.leadMode !== 'off'` && `isDeepPtcSession(ctx, payload.agent?.session)` && `isLead(payload.agent)`（`isLead` 默认实现 = `lib/lead/team.mjs` 的 `makeIsLead(ctx)`：`isDeepPtcSession(ctx, agent.session)` && `isTeamRoot(agent)`（无 `parentSession` 且 `origin !== 'subagent'`）；**不看 `agentTeams.isEnabled`**（那是 Team 工具开关，默认 false，会把所有 Lead 判成非 Lead），`membership`/`tryMembership` 已被宿主删除，config 可注入覆盖供测试——队友会话同样有 deep-ptc 投影，必须挡）。动作：先 `await next()` 拿到 decision，**只在 `decision.kind === 'enter'` 时**把 `renderLedger(ledger.view(session), {now})` 包成一条消息前置到 `decision.messages` 并原样返回 `{...decision, messages}`；注册时带 `{ prepend: true }`。**不得改 `payload.messages`**：dsh-agent-loop 的 `preStep` 只吃 waterfall 返回的 decision，payload 是私有副本，改它等于没注入（这是 1.10.x 里锚长期"挂载成功却不出现"的真实原因）。锚消息由 `lib/lead/anchor-message.mjs` 的 `createLeadAnchorMessage` 构造：优先用运行时 `createUserMessage`（它 mint id/role 并冻结），解析不到就本地 mint 同样形状——`{id, role:'user', content:[{type:'text',text}], source:{kind:'deep-ptc-lead', form:'snapshot', sections:[{name,text}]}}`；旧实现缺 id/role、文本放在 `content` 之外、`kind` 也不在 MessageSourceMap 的声明里。`decision.messages` 已有锚时不重复插入。任何异常 → 原样返回 decision。
 
 ## 3. persona 替换（lib/lead/persona.mjs）
@@ -137,3 +138,13 @@ installLeadCompaction() → undefined               // RESERVED no-op：compacti
 ## 8. 子集与全量测试注意（lead m00377 定）
 本工作区 `WS/dsh-deep-ptc-lead/` 是 **Lead 模块开发子集**：只含 commit b34b3230 的 29 个文件（package.json、compatibility.json、cordis.patch.yml、.gitignore、.gitattributes、lib/ 20 个 mjs+json、scripts/check.mjs、test/ 3 个）加本 docs/。原仓库还有 lib/client.js（135174B，侧栏设置卡，wave3）、CHANGELOG.md、README.md、test/fixtures/ptc-*.patch.yml、其余 lib/*（tool-policy、tool-catalog、tool-state、cards、upstream、base-snapshot 等被 import 的支撑模块在子集内缺失）。
 **后果与规定**：package.json 的 test/check 脚本若 glob 全部文件（`node --test test/`、`node scripts/check.mjs`）在子集内会因缺依赖文件/fixture 失败——这是**预期内**的，不算 task-2 测试的失败。task-2 验收 = lead 在执行器恢复后、于**完整仓库**（git checkout b34b3230 + 叠加 lib/lead/ 与本 docs/）跑全量 `node --test` + `node scripts/check.mjs`（task-6 收口项）。子集内允许单文件跑 `node --test test/lead-ledger.test.mjs` 类直测（lead/anchor/persona 三模块零外部 import 依赖，见 §1.3/§2/§3 签名——只用 host 注入的 ctx 服务与 stdlib assert）。README/client.js 键名同步等留 wave 3/6，不在 task-2 取。
+
+## 9. 夜班模式（lib/lead/night.mjs）
+- 投影：`NIGHT_KEY = 'deepPtcNight'`、`NIGHT_EVENT = 'plugin:dsh-deep-ptc-lead/night'`、`STATE_VERSION = 1`、`phase ∈ off | running | wrapped`。折叠 `foldNight` 只认五类事件：`user/message`（`data.source.kind === 'user'` 才记 `lastUserAt`；目标轮 `source.kind === 'goal'` 不算）、`turn/start`（`zeroStreak = produced ? 0 : zeroStreak + 1`、`produced = false`、`goalRounds += 1`）、`tool/call` 与 `tool/ptc-dispatch-start`（命中 PRODUCTION 集才 `produced = true`）、`tool/result`（`isError === true || ok === false` 才按 sig 累计）、`NIGHT_EVENT`（整体替换，便于重放）。任何未识别的早退分支必须返回 `base`——返回入参会让首条 user/message 被丢掉。
+- 点火闸门：`userJustSpoke(state)` = `state.lastUserAt > 0 && state.lastUserAt >= state.turnStartedAt`。`deep_night action=start` 在三种情况拒绝：设置里 `night.enabled === false`、已 running、用户这一轮没说话。start 必须带非空 `objective` 与非空 `checklist`。
+- 四条硬预算 `evaluateBudget(state, now)`：`endsAt`（墙钟）、`goalRounds >= maxRounds`、`zeroStreak >= idleRounds`、`errors` 中任一 `count >= repeatErrors`。检查点在 `agent/pre-step`（先 `await next()`，再决定是否在 `decision.messages` 前置收工报告），**不依赖模型自觉**。
+- 收工 `closeShift`：`buildReport` → `pauseGoal` → 写 `phase: 'wrapped'` → `deliver(agent, { text: NIGHT_MARK + report, summary: '夜班收工报告' }, 'deep-ptc-night')`。
+- 工具 `deep_night` 五个 action：`start` / `status` / `check`（`done=cN` 打勾，未知 id 报错并列出已有 id）/ `stop` / `note`（追加 `decisions`，收工报告里的「夜里替你定了哪些主意」来源于此）。
+- **装配签名与深度睡眠层同形**：`install(ctx, records_ = sessionRecords, { config, isLead })`，记录追加器作为第二参数注入（默认取 `../cards-context.mjs` 的 `sessionRecords`，内部走 importHost）。**禁止在模块顶层直接 importHost 宿主模块**：离开宿主模块树就会抛 `ERR_MODULE_NOT_FOUND`，测试也无法在没有宿主的机器上跑。
+- 挂载：`lib/lead/mount.mjs` 的 optional 层循环里 `['./night.mjs', 'installLeadNight']`（该循环不 await，所以 `installLeadNight` 内部必须 try/catch 并 warn，否则是 unhandled rejection）。
+- 锚点联动：`installLeadAnchor` 拿到 `config.readNight`（mount 里绑定到 `night.nightRuntime.read`），夜班 running 时把 `nightLine` 渲染进账本。夜班层没装上时读到的就是 `blankNight()`，锚点照常工作、只是没有夜班行。

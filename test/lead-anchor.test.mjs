@@ -50,6 +50,34 @@ test('renderLedger renders identity, alerts, objective, roster, board, jobs and 
   assert.ok(text.includes('直写连击：5（本轮越权 2/3）'));
 });
 
+test('renderLedger says the night shift is on, before the streak line', () => {
+  const state = leadState();
+  const night = {
+    phase: 'running', endsAt: NOW + 90 * 60000, maxRounds: 60, goalRounds: 12,
+    checklist: [{ id: 'c1', text: 'a', done: true }, { id: 'c2', text: 'b', done: false }],
+  };
+  const lines = renderLedger(state, { now: NOW, night }).split('\n');
+  const index = lines.findIndex(line => line.startsWith('夜班：'));
+  assert.ok(index > 0, 'the shift line must be present while running');
+  assert.equal(lines[index],
+    '夜班：进行中，剩 90 分钟、第 12/60 轮，清单 1/2（无人值守：不提问、不问确认，做完用 deep_night check 打勾）');
+  assert.equal(lines[lines.length - 1], '直写连击：0（本轮越权 0/3）', 'the streak stays the last line');
+});
+
+test('renderLedger keeps the shift line off unless a shift is running', () => {
+  const state = leadState();
+  // Absent, a finished shift and an idle one all render nothing: the anchor must not
+  // imply unattended authority that the pre-step budget no longer stands behind.
+  for (const night of [
+    undefined,
+    null,
+    { phase: 'off' },
+    { phase: 'wrapped', endsAt: NOW + 60000, maxRounds: 60, goalRounds: 4, checklist: [] },
+  ]) {
+    assert.ok(!renderLedger(state, { now: NOW, night }).includes('夜班：'), `no shift line for ${JSON.stringify(night)}`);
+  }
+});
+
 test('renderLedger caps board rows with an overflow marker', () => {
   const state = leadState();
   state.board = Array.from({ length: 12 }, (_unused, index) => ({
@@ -154,6 +182,36 @@ test('installLeadAnchor prepends one well-formed anchor to the step decision', a
   assert.ok(messageText(second.decision.messages[0]).startsWith(ANCHOR_MARK));
   assert.notEqual(second.decision.messages[0].id, anchor.id, 'a fresh message carries a fresh identity');
   dispose();
+});
+
+test('installLeadAnchor reads the night shift through the injected reader', async () => {
+  const runtime = fakeRuntime();
+  // The install path has no injectable clock: it renders at Date.now(), so the
+  // fixture budget is relative to the wall clock rather than to the fixed NOW.
+  const shift = { phase: 'running', endsAt: Date.now() + 30 * 60000, maxRounds: 20, goalRounds: 3, checklist: [{ id: 'c1', text: 'a', done: true }] };
+  const dispose = installLeadAnchor(runtime.ctx, { view: () => leadState() }, {
+    createAnchor: text => createLeadAnchorMessage(fakeCreateUserMessage, text),
+    readNight: () => shift,
+  });
+  const step = await runtime.step({ agent: { session: runtime.session }, messages: [{ id: 'm0', role: 'user', content: [{ type: 'text', text: 'go' }], source: { kind: 'user' } }] });
+  const text = messageText(step.decision.messages[0]);
+  assert.ok(text.includes('夜班：进行中，剩 30 分钟、第 3/20 轮，清单 1/1'), text);
+  dispose();
+});
+
+test('installLeadAnchor still anchors when the night reader is missing or throws', async () => {
+  for (const readNight of [undefined, () => { throw new Error('projection gone'); }]) {
+    const runtime = fakeRuntime();
+    const dispose = installLeadAnchor(runtime.ctx, { view: () => leadState() }, {
+      createAnchor: text => createLeadAnchorMessage(fakeCreateUserMessage, text),
+      readNight,
+    });
+    const step = await runtime.step({ agent: { session: runtime.session }, messages: [{ id: 'm0', role: 'user', content: [{ type: 'text', text: 'go' }], source: { kind: 'user' } }] });
+    const text = messageText(step.decision.messages[0]);
+    assert.ok(text.startsWith(ANCHOR_MARK), 'a broken shift must never cost the identity anchor');
+    assert.ok(!text.includes('夜班：'), 'and it must not claim a shift is on');
+    dispose();
+  }
 });
 
 test('installLeadAnchor stays out when leadMode is off', async () => {
