@@ -1,5 +1,15 @@
 # Deep PTC 测试报告 / Test report
 
+## 1.12.1 · 2026-12-02
+
+- Windows、Node 24：**577 项测试全部通过**（1.12.0 的 573 项 + 并发上限 4 项），`npm run check` 通过（version 1.12.1、verifiedUpstream 0.2.2-rc.1、officialTopLevelRows 23、personaWords 1924、environmentsChecked 10、peerPackages 2），`node scripts/build-client.mjs --check` 通过。
+- 新增用例钉的是真机上暴露的缺口：同一步里连续 6 次 `subagent`、名册始终看不到新人时，第三次之后必须被拒；名册长出对应队友后名额要还回来；始终没出现的名额 45 秒后过期，不能永久卡住；原样重试（越权）也算占一个名额，不能靠反复重试把并发堆上去。
+- 未在本机执行的：`scripts/check-parity.mjs`、`scripts/check-reachability.mjs`、`scripts/check-lead.mjs` 需要在 Linux / macOS 上带 `PTC_RUNTIME_MODULES` 运行，Windows 上跑不了。
+
+- Windows and Node 24: **all 577 tests pass** (573 from 1.12.0 plus 4 for the concurrency cap) and `npm run check` passes (version 1.12.1, verifiedUpstream 0.2.2-rc.1, officialTopLevelRows 23, personaWords 1924, environmentsChecked 10, peerPackages 2); `node scripts/build-client.mjs --check` passes.
+- The new cases pin what the real machine exposed: six `subagent` calls inside one step are denied from the third onward while the roster still cannot see them; bookings are returned once the roster catches up; a booking that never materialises expires after 45 seconds instead of blocking forever; and the documented identical retry (an override) also takes a slot, so retrying cannot stack teammates past the cap.
+- Not run on this machine: `scripts/check-parity.mjs`, `scripts/check-reachability.mjs` and `scripts/check-lead.mjs` need Linux or macOS with `PTC_RUNTIME_MODULES`.
+
 ## 1.12.0 · 2026-12-01
 
 - Windows、Node 24：572 项测试全部通过（1.11.0 的 550 项 + 夜班 20 项 + 越权预算 2 项），`npm run check` 通过（version 1.12.0、verifiedUpstream 0.2.2-rc.1、officialTopLevelRows 23、personaWords 1924、environmentsChecked 10、peerPackages 2）。

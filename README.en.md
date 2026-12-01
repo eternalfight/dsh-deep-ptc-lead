@@ -1,6 +1,6 @@
 # Deep PTC mode
 
-[中文](README.md) · MIT · **1.12.0**
+[中文](README.md) · MIT · **1.12.1**
 
 [Changelog](CHANGELOG.md) · [Test report](TEST_REPORT.md) · [Plugin workflows and verification](COMPATIBILITY.md)
 
@@ -200,7 +200,7 @@ Lead mode puts an identity layer over the `deep-ptc` preset. One durable project
 | Identity anchor | The `【LEAD LEDGER】` block at every pre-step, carrying the duties, the roster with silence durations, the board counts, the streak, and - while one runs - the night shift with its remaining minutes and rounds |
 | Persona rewrite | `## Delegate deliberately` becomes `## You are the Team Lead`, in lead sessions only |
 | Solo detection | Two levels. `advise` adds a warning line to the ledger; `strict` denies the call and tells the lead to delegate. Re-issuing the exact same call once is accepted as an override, and past the per-turn cap the ledger says the budget is exhausted |
-| Concurrency cap | `maxConcurrentTeammates` (default 2, 0 off): `spawn_teammate` is refused while that many teammates already run or provision. Teammates already working are untouched |
+| Concurrency cap | `maxConcurrentTeammates` (default 2, 0 off): running teammates plus the ones just spawned but not yet in the roster count against it, and `subagent` / `subagent_fork` / `spawn_teammate` is refused at the cap; the documented identical retry passes once and takes a slot too. Before 1.12.1 only running teammates were counted, so a burst inside one step went straight through |
 | Task-board scope guard | A write whose paths fall inside another owner's `write_scopes` is refused |
 | False-completion guard | `update_goal(complete)` is refused while the board still holds pending or in-progress tasks, or when no `task_get` verification was recorded. A solo session with no roster and no board is exempt |
 | Watchdog | Jobs whose output has not grown for `stallMinutes`, and failed or killed jobs nobody handled, become warning lines in the ledger header and reach the next pre-step |
@@ -518,10 +518,10 @@ Requires Node `>=24` and DSH `>=0.2.2-rc.1`. The installer rejects the current p
 plugin_manager({ action: "install_bundle", target: "github:eternalfight/dsh-deep-ptc-lead" })
 // Or from a local checkout or archive:
 plugin_manager({ action: "install_bundle", target: "C:\\path\\to\\dsh-deep-ptc-lead" })
-// Or target: "C:\\path\\to\\dsh-deep-ptc-lead-1.12.0.tgz"
+// Or target: "C:\\path\\to\\dsh-deep-ptc-lead-1.12.1.tgz"
 ```
 
-The repository locator installs what was actually pushed to `https://github.com/eternalfight/dsh-deep-ptc-lead`, tag `v1.12.0`; a local upgrade does not publish to GitHub or npm.
+The repository locator installs what was actually pushed to `https://github.com/eternalfight/dsh-deep-ptc-lead`, tag `v1.12.1`; a local upgrade does not publish to GitHub or npm.
 
 This fork is not on npm: the name `dsh-deep-ptc-mode` on npm belongs to upstream and already carries its own 2.6.5, and `dsh-deep-ptc-lead` has not been published yet. Use the repository locator, a local checkout or the `.tgz` from `npm pack` until a release is published under its own name.
 

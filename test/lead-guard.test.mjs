@@ -330,3 +330,56 @@ test('the ptc transport is never the thing that gets denied', () => {
   // ...while an actual production sub-call is still denied.
   assert.match(guard(exec('write', { file_path: 'a.mjs' })), /Deep PTC Lead/);
 });
+
+// A real session issued six subagents inside one step (8 ms apart) under a cap of
+// three and the guard stayed silent: every call read a roster where none of the
+// new teammates had registered yet, so the count was zero each time. The cap
+// therefore has to remember the spawns it has already allowed, and release each
+// booking once the roster grows by that much (or once it goes stale).
+test('concurrency: a burst inside one step still stops at the cap', () => {
+  const guard = concurrencyGuard({ leadMode: 'strict', maxConcurrentTeammates: 3 }, () => [], () => 'zh');
+  const spawn = i => ({ agent: { id: 'lead-1' }, name: 'subagent', turn: 30, arguments: { description: `mate-${i}`, prompt: 'go' } });
+  const verdicts = [0, 1, 2, 3, 4, 5].map(i => guard(spawn(i)));
+  assert.equal(verdicts.slice(0, 3).filter(v => v === undefined).length, 3, 'first three take the slots');
+  assert.equal(verdicts.slice(3).filter(v => v !== undefined).length, 3, 'the rest are denied');
+  assert.match(verdicts[3], /3\/3/);
+  assert.match(verdicts[3], /刚派出/, 'the denial explains the bookings the roster cannot show yet');
+});
+
+test('concurrency: bookings are released when the roster catches up', () => {
+  let roster = [];
+  const guard = concurrencyGuard({ leadMode: 'strict', maxConcurrentTeammates: 2 }, () => roster, () => 'zh');
+  const spawn = i => ({ agent: { id: 'lead-2' }, name: 'subagent', turn: 5, arguments: { description: `mate-${i}`, prompt: 'go' } });
+  assert.equal(guard(spawn(0)), undefined);
+  assert.equal(guard(spawn(1)), undefined);
+  assert.match(guard(spawn(2)) ?? '', /2\/2/, 'cap reached on bookings alone');
+  // Both teammates appear as running: the bookings are consumed, count unchanged.
+  roster = [{ name: 'mate-0', status: 'running' }, { name: 'mate-1', status: 'running' }];
+  assert.match(guard(spawn(3)) ?? '', /2\/2/, 'still at the cap, now from the live roster');
+  // One finishes and goes idle: a slot really frees up.
+  roster = [{ name: 'mate-0', status: 'running' }, { name: 'mate-1', status: 'idle' }];
+  assert.equal(guard(spawn(4)), undefined, 'one finished → the next spawn is allowed');
+});
+
+test('concurrency: a booking that never materialises goes stale', () => {
+  const guard = concurrencyGuard({ leadMode: 'strict', maxConcurrentTeammates: 1 }, () => [], () => 'zh');
+  const spawn = i => ({ agent: { id: 'lead-3' }, name: 'subagent', turn: 9, arguments: { description: `mate-${i}`, prompt: 'go' } });
+  assert.equal(guard(spawn(0)), undefined);
+  assert.match(guard(spawn(1)) ?? '', /1\/1/);
+  const realNow = Date.now;
+  Date.now = () => realNow() + 60_000;
+  try {
+    assert.equal(guard(spawn(2)), undefined, 'the abandoned booking expired instead of blocking forever');
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+test('concurrency: an override takes a slot too, so it cannot be used to bypass the cap', () => {
+  const guard = concurrencyGuard({ leadMode: 'strict', maxConcurrentTeammates: 1 }, () => [], () => 'zh');
+  const exec = { agent: { id: 'lead-4' }, name: 'subagent', turn: 1, arguments: { description: 'x', prompt: 'go' } };
+  assert.equal(guard(exec), undefined, 'first spawn allowed');
+  assert.match(guard(exec) ?? '', /1\/1/, 'identical retry denied once');
+  assert.equal(guard(exec), undefined, 'the documented override passes');
+  assert.match(guard(exec) ?? '', /1\/1/, 'but the next one is denied again: the override held a slot');
+});

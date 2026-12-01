@@ -2,7 +2,7 @@
 
 你的需求被整理成「本次任务」：在一张卡里逐条确认，进行中显示在输入框上方，完成或放弃后归档进特点卡片，留下整个工作区的任务记录。模型发出的结果卡片自动并排，审批、提问和提案在对话里即时出现、互不排队。卡片等你时有提示音和右下角弹窗（音量可调、可换成自己的音频片段），手机上的 DSH Go 也能回答；模型可以自己打开虚拟 DSH 测试插件。想先去睡一觉时打开侧边栏的**深度睡眠**：模型把还缺的问题一次问完，你确认设定后它自己跑到目标完成，中途不再打断你。
 
-[English](README.en.md) · MIT · 当前版本 **1.12.0**
+[English](README.en.md) · MIT · 当前版本 **1.12.1**
 
 [更新日志](CHANGELOG.md) · [测试报告](TEST_REPORT.md) · [插件协作与验证范围](COMPATIBILITY.md)
 
@@ -200,7 +200,7 @@ Lead 模式在 `deep-ptc` 预设之上加了身份层。一个持久投影 `deep
 | 身份锚点 | 每个 pre-step 的 `【LEAD LEDGER】` 块，带职责、含沉默时长的名册、任务板计数和连续数；夜班跑着时还带剩余分钟数与轮数 |
 | 人设改写 | `## Delegate deliberately` 变成 `## You are the Team Lead`，只对领队会话 |
 | 独自检测 | 两级。`advise` 只在账本上加一行警告；`strict` 拒绝这次调用，并告知领队去委派。原样重发同一次调用一次会被当作显式覆盖接受；超过每回合上限后，账本会写明预算已用尽 |
-| 并发上限 | `maxConcurrentTeammates`（默认 2，0 关闭）：已有这么多子代理在 running / provisioning 时，`spawn_teammate` 被拒绝。已在干活的子代理不受影响 |
+| 并发上限 | `maxConcurrentTeammates`（默认 2，0 关闭）：在跑的队友加上刚派出、名册还没显示出来的队友一起算，到上限就拒绝 `subagent` / `subagent_fork` / `spawn_teammate`；原样重试一次算越权，那一次也占名额。1.12.1 之前这里只数「正在跑」的，同一步里连开多个会全部放行 |
 | 任务板作用域守卫 | 写入路径落在别人的 `write_scopes` 里会被拒绝 |
 | 假完成守卫 | 任务板还有 pending / in-progress 条目时，或没记录过 `task_get` 验证时，`update_goal(complete)` 被拒绝。没有名册也没有任务板的独自会话不受此限 |
 | 看门狗 | 输出超过 `stallMinutes` 没有增长的 job，以及没人处理的失败或被杀的 job，变成账本头部的警告行送到下一步 |
@@ -522,10 +522,10 @@ Deep PTC 可以把其他插件提供的能力接进同一项任务：用 **DrawA
 plugin_manager({ action: "install_bundle", target: "github:eternalfight/dsh-deep-ptc-lead" })
 // 也可从本地目录或安装包安装：
 plugin_manager({ action: "install_bundle", target: "C:\\path\\to\\dsh-deep-ptc-lead" })
-// 或 target: "C:\\path\\to\\dsh-deep-ptc-lead-1.12.0.tgz"
+// 或 target: "C:\\path\\to\\dsh-deep-ptc-lead-1.12.1.tgz"
 ```
 
-GitHub 地址安装的是确实推到 `https://github.com/eternalfight/dsh-deep-ptc-lead` 上的内容（tag `v1.12.0`）；本地升级不会自动发布到 GitHub/npm。
+GitHub 地址安装的是确实推到 `https://github.com/eternalfight/dsh-deep-ptc-lead` 上的内容（tag `v1.12.1`）；本地升级不会自动发布到 GitHub/npm。
 
 本分支尚未上 npm：npm 上的 `dsh-deep-ptc-mode` 属于上游，已由其自己发到 2.6.5；`dsh-deep-ptc-lead` 还没发布。在此之前用 GitHub 地址、本地目录，或 `npm pack` 出来的 `.tgz` 安装。
 

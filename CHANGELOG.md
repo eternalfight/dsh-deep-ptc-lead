@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.12.1 — 2026-12-02
+
+修一个真机上一直没触发过的上限：**并发队友数**。
+
+- **现象**：把上限设成 3，真实会话里同一步接连开出 6 个 `subagent`，守卫一次也没拦。
+- **原因**：守卫只看「已经在跑」的队友（`AgentStatus` 只有 `idle|running`），而刚派出的队友要过一会儿才注册进 `agents.list()`。同一步里的多次 spawn 几乎同时到达，每次读到的名册都是同一个「还没有新人」的快照，于是每次算出来都是 0，上限永远差一个人。实测证据：某会话 6 个 spawn 落在同一秒的 8 毫秒内，而该会话的并发拒绝数为 0。
+- **修法**：守卫给自己记「在途名额」。放行一次 spawn 就占一个名额，等名册真的长起来（或 45 秒后判定这次 spawn 没成就）再还回去；判断能否再放行时用「在跑的 + 在途的」。这样同一步的爆发会在上限处停住。
+- **越权不算逃生门**：原样重试一次仍然放行，但那一次也占名额，所以不能靠反复重试把并发越堆越高。
+- **拒绝文案**：会分开说「在跑的」和「另有 N 个刚派出」，超编时写「3/3 上限，另超编 1」，不再出现 `2/1` 这种看着像 bug 的分数。
+- **实测**：`node --test` 577 项全过（新增 4 条：同一步爆发停在上限、名册长起来即还名额、废弃名额会过期、越权重试也占名额）。
+
+- **What it fixes**: the teammate concurrency cap had never fired on a real machine. A session issued six `subagent` calls inside one step, 8 ms apart, under a cap of three, and the guard stayed silent.
+- **Why**: the cap only counted teammates that were already running. `AgentStatus` is `idle|running`, and a teammate that was just spawned has not registered in `agents.list()` yet, so every call in the burst read the same roster — the one from before any new teammate existed — and computed zero.
+- **The fix**: the guard now books its own slots. Allowing a spawn reserves one, and the booking is returned when the roster grows to account for it (or expires after 45 seconds if that spawn never materialised). The decision uses running teammates plus booked ones.
+- **An override is not a bypass**: the documented identical retry still passes once, but it also takes a slot, so retrying cannot stack teammates past the cap.
+- **Measured**: all 577 tests pass, including four new ones — a burst stops at the cap, bookings are released when the roster catches up, abandoned bookings expire, and an override occupies a slot.
+
 ## 1.12.0 — 2026-12-01
 
 新增**夜班模式**：领队在对话里说一声就能开工，之后不再找人确认，跑到预算用完自己收工并交一份收工报告。它补的是深度睡眠模式缺的那一环——深度睡眠要人回答一批问题、再点一次「开始」，所以没人能把它留在夜里。
