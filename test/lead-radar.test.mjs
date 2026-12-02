@@ -19,7 +19,7 @@ function fakeLedger(state) {
   };
 }
 
-function fakeRuntime({ isLeadMember = true, preset = 'deep-ptc', members = [], tasks = [] } = {}) {
+function fakeRuntime({ isLeadMember = true, preset = 'deep-ptc', members = [], tasks = [], teamEnabled = true } = {}) {
   const handlers = new Map();
   const warnings = [];
   // Live host shape: a lead is the root of its own subagent tree; teammates are
@@ -55,7 +55,7 @@ function fakeRuntime({ isLeadMember = true, preset = 'deep-ptc', members = [], t
         };
       }
       if (name === 'agents') return { list: () => [agent, ...liveMembers] };
-      if (name === 'agentTeams') return { isEnabled: () => true, listTasks: () => tasks };
+      if (name === 'agentTeams') return { isEnabled: () => teamEnabled, listTasks: () => tasks };
       return undefined;
     },
   };
@@ -182,4 +182,31 @@ test('a throwing scan is logged and the step still proceeds', async () => {
   assert.equal(await runtime.step(), 1);
   assert.equal(runtime.warnings.length, 1);
   assert.match(runtime.warnings[0][0], /lead radar skipped/u);
+});
+
+test('planning advice stops naming team_task_create where Team mode is off', () => {
+  // The host registers team_task_* only while Agent Teams is enabled for the session,
+  // so with it off the line would point at a tool the model cannot call — exactly the
+  // "no team claim tool in this session" loop a live run got stuck in.
+  const state = leadState();
+  state.board = [
+    { id: 'todo:0', subject: 'a', status: 'pending', owner: null, writeScopes: [], blockedBy: [] },
+    { id: 'todo:1', subject: 'b', status: 'pending', owner: null, writeScopes: [], blockedBy: [] },
+    { id: 'todo:2', subject: 'c', status: 'pending', owner: null, writeScopes: [], blockedBy: [] },
+  ];
+  const ledger = fakeLedger(state);
+  const runtime = fakeRuntime({ members: [], tasks: [], teamEnabled: false });
+  const radar = installLeadRadar(runtime.ctx, ledger, {});
+  radar.scan({ session: runtime.session });
+  assert.deepEqual(radarLines(state), [], 'no advice naming a tool that is not registered');
+});
+
+test('a todo row is never offered as a claimable task to an idle member', () => {
+  const state = leadState();
+  state.board = [{ id: 'todo:0', subject: 'a', status: 'pending', owner: null, writeScopes: [], blockedBy: [] }];
+  const ledger = fakeLedger(state);
+  const runtime = fakeRuntime({ members: [{ name: 'w1', status: 'inactive' }], tasks: [] });
+  const radar = installLeadRadar(runtime.ctx, ledger, {});
+  radar.scan({ session: runtime.session });
+  assert.deepEqual(radarLines(state), [], 'a personal todo cannot be handed to a teammate');
 });

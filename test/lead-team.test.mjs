@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { LEAD_NAME, countBusy, isTeamRoot, liveRoster, makeIsLead } from '../lib/lead/team.mjs';
+import { LEAD_NAME, countBusy, isTeamRoot, liveRoster, makeIsLead, teamOn } from '../lib/lead/team.mjs';
 
 // A host shim with only the services team.mjs reads. `presets` decides whether
 // isDeepPtcSession sees a deep-ptc session.
@@ -121,4 +121,21 @@ test('liveRoster merges provisioning members the live tree cannot report', () =>
   assert.equal(roster.find(row => row.name === 'worker-1').status, 'running', 'live status wins');
   assert.equal(roster.find(row => row.name === 'worker-2').status, 'provisioning');
   assert.equal(countBusy(roster), 2, 'both the running and the provisioning member hold a slot');
+});
+
+// teamOn is the single source of truth for "do team_task_* exist right now?". A
+// service that is missing or throws must read as off: the persona and the radar
+// both key off this, and telling a team-less session to use a team tool is the
+// failure mode 1.12.2 fixes.
+test('teamOn treats a missing or throwing service as no team', () => {
+  const root = member('s-root', 'running');
+  assert.equal(teamOn(host({ root, teamEnabled: true }), root), true);
+  assert.equal(teamOn(host({ root, teamEnabled: false }), root), false);
+  assert.equal(teamOn(host({ root }), root), false, 'undefined isEnabled is off');
+  assert.equal(teamOn({ get: () => undefined }, root), false, 'no service is off');
+  assert.equal(
+    teamOn({ get: () => ({ isEnabled: () => { throw new Error('UNAUTHORIZED'); } }) }, root),
+    false,
+    'a throwing isEnabled is off, never a crash',
+  );
 });

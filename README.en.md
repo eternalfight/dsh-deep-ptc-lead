@@ -1,12 +1,19 @@
 # Deep PTC mode
 
-[中文](README.md) · MIT · **1.12.1**
+[中文](README.md) · MIT · **1.12.2**
 
 [Changelog](CHANGELOG.md) · [Test report](TEST_REPORT.md) · [Plugin workflows and verification](COMPATIBILITY.md)
 
 Deep PTC is a DeepSeek Harness agent mode with progress reports, clarifying questions, task-size planning, and interruptible background work. It builds on the installed official PTC preset with selectable shells, on-demand tools and skills, and a two-layer preset identity adapter for third-party plugins. Cards face both you and the model: you see a clear card, the model reads precise context with ids, sources and states; the task brief files the goals, constraints and acceptance criteria in your messages and, once you confirm, can take the raw messages out of the model's context. Interactive cards are uncapped, project cards and the task brief hold far more records, and acceptance is verified as the work proceeds, with every task you add mid-way bringing its own checks. Every skill this plugin and DSH can load is listed in settings with its own model-visibility switch. Alert sounds are adjustable and can use your own clipped audio. When you want to step away, turn on **deep sleep** in the side panel: the model asks every open question in one batch, and after you confirm the settings it works on its own until the objective is complete without interrupting you again.
 
 The panel sits beside the conversation and shows the environment, Deep sleep mode, Deep creative mode with the virtual DSH, subagents, jobs, output files, SSH connections and tool state. The panel width can be dragged. The capsule expands or collapses it; it sits below the composer by default and can move into the toolbar or be hidden. Deep PTC also has its own settings page. Visual effects are lightweight and start off when an appearance plugin is installed.
+
+## Changes in 1.12.2
+
+- **A checklist is not a task board.** The Lead's own `todo_write` rows were being read as the team board, so the anchor printed "`todo:1 待认领`" every step — while a session without Agent Teams has no `team_task_create` / `team_task_update` tool at all. That reminder could never be cleared, and a real run stalled on it, insisting it had no way to claim the row.
+- **The split**: a new `lib/lead/board.mjs` keeps team task rows and checklist rows apart. The anchor now prints a separate "已完成的清单" line, `nextActionFor` and the false-completion guard only consider real task rows, and a checklist-only session is no longer refused at `update_goal complete`.
+- **The prompt follows the session**: `leadPersonaText(lang, { team })` takes the live `agentTeams.isEnabled(agent)` answer. With the team off, the delegation loop becomes subagent-tree wording (subagent / subagent_fork, list_agents / send_message / wait_agent / job events), the "derived work" branch says to start a subagent, and no `team_task_*` name appears at all.
+- **The radar agrees**: signal (c) is gated the same way, so a session without the team is never told to split its todos into team tasks.
 
 ## Changes in 1.12.0
 
@@ -200,7 +207,7 @@ Lead mode puts an identity layer over the `deep-ptc` preset. One durable project
 | Identity anchor | The `【LEAD LEDGER】` block at every pre-step, carrying the duties, the roster with silence durations, the board counts, the streak, and - while one runs - the night shift with its remaining minutes and rounds |
 | Persona rewrite | `## Delegate deliberately` becomes `## You are the Team Lead`, in lead sessions only |
 | Solo detection | Two levels. `advise` adds a warning line to the ledger; `strict` denies the call and tells the lead to delegate. Re-issuing the exact same call once is accepted as an override, and past the per-turn cap the ledger says the budget is exhausted |
-| Concurrency cap | `maxConcurrentTeammates` (default 2, 0 off): running teammates plus the ones just spawned but not yet in the roster count against it, and `subagent` / `subagent_fork` / `spawn_teammate` is refused at the cap; the documented identical retry passes once and takes a slot too. Before 1.12.1 only running teammates were counted, so a burst inside one step went straight through |
+| Concurrency cap | `maxConcurrentTeammates` (default 2, 0 off): running teammates plus the ones just spawned but not yet in the roster count against it, and `subagent` / `subagent_fork` / `spawn_teammate` is refused at the cap; the documented identical retry passes once and takes a slot too. Before 1.12.2 only running teammates were counted, so a burst inside one step went straight through |
 | Task-board scope guard | A write whose paths fall inside another owner's `write_scopes` is refused |
 | False-completion guard | `update_goal(complete)` is refused while the board still holds pending or in-progress tasks, or when no `task_get` verification was recorded. A solo session with no roster and no board is exempt |
 | Watchdog | Jobs whose output has not grown for `stallMinutes`, and failed or killed jobs nobody handled, become warning lines in the ledger header and reach the next pre-step |
@@ -518,10 +525,10 @@ Requires Node `>=24` and DSH `>=0.2.2-rc.1`. The installer rejects the current p
 plugin_manager({ action: "install_bundle", target: "github:eternalfight/dsh-deep-ptc-lead" })
 // Or from a local checkout or archive:
 plugin_manager({ action: "install_bundle", target: "C:\\path\\to\\dsh-deep-ptc-lead" })
-// Or target: "C:\\path\\to\\dsh-deep-ptc-lead-1.12.1.tgz"
+// Or target: "C:\\path\\to\\dsh-deep-ptc-lead-1.12.2.tgz"
 ```
 
-The repository locator installs what was actually pushed to `https://github.com/eternalfight/dsh-deep-ptc-lead`, tag `v1.12.1`; a local upgrade does not publish to GitHub or npm.
+The repository locator installs what was actually pushed to `https://github.com/eternalfight/dsh-deep-ptc-lead`, tag `v1.12.2`; a local upgrade does not publish to GitHub or npm.
 
 This fork is not on npm: the name `dsh-deep-ptc-mode` on npm belongs to upstream and already carries its own 2.6.5, and `dsh-deep-ptc-lead` has not been published yet. Use the repository locator, a local checkout or the `.tgz` from `npm pack` until a release is published under its own name.
 

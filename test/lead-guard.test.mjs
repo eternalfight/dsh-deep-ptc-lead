@@ -383,3 +383,28 @@ test('concurrency: an override takes a slot too, so it cannot be used to bypass 
   assert.equal(guard(exec), undefined, 'the documented override passes');
   assert.match(guard(exec) ?? '', /1\/1/, 'but the next one is denied again: the override held a slot');
 });
+
+// ---- §4/§5 the personal todo list is not a task board -------------------------------
+
+test('false completion ignores todo rows it cannot verify through team tools', () => {
+  // Live failure this pins: a session without Agent Teams has no team_task_* tool at
+  // all, so a pending todo row made "complete the goal" impossible to satisfy.
+  const state = ledgerState({
+    board: [
+      { id: 'todo:0', status: 'pending' },
+      { id: 'todo:1', status: 'in_progress' },
+    ],
+  });
+  const guard = leadFalseCompletionGuard(STRICT, ledgerOfWith(state));
+  assert.equal(guard(execFor('update_goal', { action: 'complete' })), undefined, 'a todo-only plan is a solo goal');
+  // A real board row still holds the goal open.
+  const mixed = ledgerState({ board: [{ id: 'todo:0', status: 'pending' }, { id: 'task-1', status: 'pending' }] });
+  assert.match(leadFalseCompletionGuard(STRICT, ledgerOfWith(mixed))(execFor('update_goal', { action: 'complete' })) ?? '', /pending 1/);
+});
+
+test('nextActionFor ignores the personal list entirely', () => {
+  const todos = [{ id: 'todo:0', status: 'pending', blockedBy: [] }, { id: 'todo:1', status: 'pending', blockedBy: [] }];
+  const advice = nextActionFor({ board: todos, members: [] });
+  assert.ok(!advice.includes('todo:'));
+  assert.ok(!advice.includes('ready'), 'no ready-task advice for rows nothing can claim');
+});

@@ -318,6 +318,31 @@ test('leadPersonaText covers both languages with the decision tree', () => {
   assert.ok(leadPersonaText('en').includes('Delegation loop'));
 });
 
+// Without Agent Teams the host registers no team_task_* tool, so the persona must
+// stop naming one. Live symptom this pins: a deep-ptc session spent turns hunting a
+// way to "claim" a board row that was really its own todo_write list.
+test('the no-team persona points at the subagent tree instead of team tools', () => {
+  const zh = leadPersonaText('zh', { team: false });
+  assert.ok(zh.includes('本会话没有 Team 模式'));
+  assert.ok(zh.includes('subagent'));
+  assert.ok(!zh.includes('**委派循环**：'));
+  assert.ok(!zh.includes('team_task_create'), 'no team tool may be named when they are absent');
+  assert.ok(zh.includes('3. **衍生活**：验收或盯梢时冒出账上没有的缺口？起一个 subagent'), 'branch 3 swaps too');
+  // Branches 1/2 stay: integration is still the Lead's own work and verification is
+  // still something to hand out, neither needs the team board.
+  assert.ok(zh.includes('1. **整合活**'));
+  assert.ok(zh.includes('2. **验证活**'));
+
+  const en = leadPersonaText('en', { team: false });
+  assert.ok(en.includes('Agent Teams is not enabled in this session'));
+  assert.ok(!en.includes('team_task_create'));
+  assert.ok(!en.includes('**Delegation loop**:'));
+  assert.ok(en.includes('You are the Team Lead'), 'the heading survives the swap');
+
+  // The default stays the team form so nothing else changes.
+  assert.ok(leadPersonaText('zh').includes('team_task_create'));
+});
+
 test('replaceDelegateSection handles EOF, a missing heading and reruns', () => {
   const replacedEof = replaceDelegateSection('## A\n\nx\n\n## Delegate deliberately\n\n- old body\n');
   assert.ok(replacedEof.includes('## A'));
@@ -332,4 +357,30 @@ test('replaceDelegateSection honors a custom lead section', () => {
   const replaced = replaceDelegateSection(suffixFixture, '## You are the Team Lead\n\ncustom body line\n');
   assert.ok(replaced.includes('custom body line'));
   assert.equal((replaced.match(/## You are the Team Lead/g) ?? []).length, 1);
+});
+
+test('a todo_write plan never renders as a claimable board row', () => {
+  const state = leadState();
+  // Live failure this pins: the fold shares one array for team tasks and todo rows,
+  // so the anchor printed "todo:1待认领" every step while every team_task_* tool was
+  // absent from the session (Agent Teams off) — an instruction with no way to obey it.
+  state.board = [
+    { id: 'todo:0', subject: 'a', status: 'completed', owner: null, writeScopes: [], blockedBy: [] },
+    { id: 'todo:1', subject: 'b', status: 'pending', owner: null, writeScopes: [], blockedBy: [] },
+    { id: 'todo:2', subject: 'c', status: 'in_progress', owner: null, writeScopes: [], blockedBy: [] },
+    { id: 'task-1', subject: 'real', status: 'pending', owner: null, writeScopes: [], blockedBy: [] },
+  ];
+  const lines = renderLedger(state, { now: NOW }).split('\n');
+  const boardLine = lines.find(line => line.startsWith('看板：'));
+  assert.equal(boardLine, '看板：task-1待认领', 'only the real task is claimable');
+  assert.ok(!lines.join('\n').includes('todo:1待认领'));
+  assert.equal(lines.find(line => line.startsWith('待办：')), '待办：1/3 已完成（个人清单，不是任务板，不能认领）');
+});
+
+test('a todo-only plan renders no board line at all', () => {
+  const state = leadState();
+  state.board = [{ id: 'todo:0', subject: 'a', status: 'pending', owner: null, writeScopes: [], blockedBy: [] }];
+  const text = renderLedger(state, { now: NOW });
+  assert.ok(!text.includes('看板：'), 'nothing in a personal list can be claimed');
+  assert.ok(text.includes('待办：0/1 已完成'));
 });

@@ -1,5 +1,25 @@
 # Deep PTC 测试报告 / Test report
 
+## 1.12.2 · 2026-12-02
+
+- Windows、Node 24：**590 项测试全部通过**（1.12.1 的 577 项 + 清单与任务板分流 13 项），`npm run check` 通过（version 1.12.2、verifiedUpstream 0.2.2-rc.1、officialTopLevelRows 23、personaWords 1924、environmentsChecked 10、peerPackages 2），`node scripts/build-client.mjs --check` 通过。
+- 新增 `test/lead-board.test.mjs` 5 条：`isTodoRow` 只认 `todo:` 前缀、`realTasks`/`todoRows` 分流、`readyTasks` 排除清单行与已指派/被阻塞行、`todoProgress` 完成度、`nextActionFor` 永不指向清单行。
+- 锚点新增 2 条：清单行不进「看板」、纯清单会话不再出现看板行而出现「待办：1/3 已完成（个人清单，不是任务板，不能认领）」。
+- 守卫新增 2 条：纯清单会话不再被拦 `update_goal complete`、混合板上仍按真实行报未完成数。
+- 雷达新增 2 条并让 fixture 能表达 Team 开关：signal (c) 在 Team 关闭时静默、开启时照旧提示。
+- 人设新增 1 条：`team: false` 时中英两版都不出现任何 `team_task_*` 字样，「委派循环」与派生树第 3 支都换成子代理树措辞，标题与第 1、2 支保持不变。
+- `teamOn` 新增 1 条：服务缺失、`isEnabled` 未定义、`isEnabled` 抛错三种情况一律读作「没有 Team」，绝不崩。
+- 未在本机执行的：`scripts/check-parity.mjs`、`scripts/check-reachability.mjs`、`scripts/check-lead.mjs` 需要在 Linux / macOS 上带 `PTC_RUNTIME_MODULES` 运行，Windows 上跑不了。
+
+- Windows and Node 24: **all 590 tests pass** (577 from 1.12.1 plus 13 for the checklist/board split) and `npm run check` passes (version 1.12.2, verifiedUpstream 0.2.2-rc.1, officialTopLevelRows 23, personaWords 1924, environmentsChecked 10, peerPackages 2); `node scripts/build-client.mjs --check` passes.
+- A new `test/lead-board.test.mjs` holds five cases: the `todo:` prefix is matched exactly, `realTasks`/`todoRows` split the two kinds, `readyTasks` never offers a checklist row or an owned or blocked one, `todoProgress` counts completion, and `nextActionFor` never points at a checklist row.
+- Two anchor cases: checklist rows never reach the board line, and a checklist-only session gets the "待办" line instead of a board.
+- Two guard cases: a checklist-only session is no longer refused at `update_goal complete`, and a mixed board still reports its unfinished real rows.
+- Two radar cases, with the fixture now able to express the team switch: signal (c) stays quiet with the team off and still fires with it on.
+- One persona case: with `team: false` neither language names any `team_task_*`; the delegation loop and branch 3 use subagent-tree wording while the heading and branches 1-2 stay put.
+- One `teamOn` case: a missing service, an undefined `isEnabled`, and a throwing `isEnabled` all read as "no team" instead of crashing.
+- Not run on this machine: `scripts/check-parity.mjs`, `scripts/check-reachability.mjs` and `scripts/check-lead.mjs` need Linux or macOS with `PTC_RUNTIME_MODULES`.
+
 ## 1.12.1 · 2026-12-02
 
 - Windows、Node 24：**577 项测试全部通过**（1.12.0 的 573 项 + 并发上限 4 项），`npm run check` 通过（version 1.12.1、verifiedUpstream 0.2.2-rc.1、officialTopLevelRows 23、personaWords 1924、environmentsChecked 10、peerPackages 2），`node scripts/build-client.mjs --check` 通过。

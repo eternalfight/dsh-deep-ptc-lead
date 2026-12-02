@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.12.2 — 2026-12-02
+
+修一个会让领队**卡在一条永远做不到的指令上**的问题：它自己的待办清单被当成了团队任务板。
+
+- **现象**：真实会话里领队反复说「本会话没有 team 认领工具，看板的『待认领』提醒无法正式消掉」，只好在待办里书面认领，然后继续被锚每步提醒。
+- **原因有两层**。其一，账本把 `todo_write` 的清单行（`todo:N`）和真实团队任务行放在同一个 `board` 数组里，锚于是把没有认领人的清单项渲染成「`todo:1待认领`」，`nextActionFor` 也把它当「ready 未认领任务」。其二，宿主只在**开了 Agent Teams 的会话**才注册 `team_task_*` 工具（`dsh-tool-agent-team` 用 `when: ({agent}) => agentTeams.isEnabled(agent)` 门控），而 persona 不管开没开都在教「拆成 team_task_create 派发」——于是没开的会话被指向一个根本不存在的工具。
+- **修法一（账本层）**：新增 `lib/lead/board.mjs` 做纯函数分流——`realTasks()` 只留团队任务行，`todoRows()` 只留清单行，`readyTasks()` 永不返回清单行，`todoProgress()` 给完成度。锚不再把清单行渲染成「待认领」，改为单独一行「待办：1/3 已完成（个人清单，不是任务板，不能认领）」；`nextActionFor` 与假完成守卫都只看真实任务行，纯清单的会话按 solo goal 处理，不再拒绝 `update_goal complete`。
+- **修法二（提示层）**：`leadPersonaText(lang, { team })` 新增第二参数。Team 关闭时，「**委派循环**」整段换成「本会话没有 Team 模式：分发走 subagent / subagent_fork 子代理树，盯梢用 list_agents / send_message / wait_agent / job 事件，**待办清单不是任务板，不存在认领**」，派生树第 3 支同步改成「起一个 subagent 派出去」。挂载时用 `agentTeams.isEnabled(agent)` 实测决定走哪一版，服务缺失或抛错一律按「没有 Team」处理。
+- **雷达**：signal (c)「有 N 项待办却没有任务板，拆成 team_task_create」也加了同一个门——没开 Team 的会话不再收到这条无法执行的提示。
+- **实测**：`node --test` 589 项全过（新增 9 条：清单行不进看板、纯清单会话无看板行、待办行文案、`readyTasks` 排除清单行、纯清单会话不拦 `update_goal complete`、`nextActionFor` 忽略清单行、雷达 signal (c) 的两个方向、无 Team persona 不再出现任何 `team_task_*` 字样）。
+
+- **What it fixes**: the Lead could get stuck on an instruction it had no way to carry out, because its own `todo_write` checklist was being read as the team task board.
+- **Two layers**. The ledger kept `todo:N` rows in the same `board` array as real team tasks, so the anchor rendered an unowned checklist row as "todo:1 待认领" and `nextActionFor` offered it as a ready unclaimed task. On top of that, the host registers `team_task_*` only for sessions with Agent Teams enabled, while the persona told every session to "split it into a team_task_create" — advice pointing at a tool that does not exist.
+- **Fix one**: a new `lib/lead/board.mjs` splits the two kinds. The anchor prints a separate "待办：1/3 已完成（个人清单，不是任务板，不能认领）" line, `nextActionFor` and the false-completion guard only ever consider real task rows, and a checklist-only session is treated as a solo goal instead of being refused.
+- **Fix two**: `leadPersonaText(lang, { team })` takes the live answer from `agentTeams.isEnabled(agent)`. With the team off, the delegation loop and the "derived work" branch are replaced by subagent-tree wording and the checklist is stated plainly to be the Lead's own list, not a board.
+- **Measured**: all 590 tests pass, including thirteen new ones covering the split, the anchor line, the completion guard, `nextActionFor`, the radar signal in both directions, the no-team persona naming no team tool, and `teamOn` reading a missing or throwing service as "no team".
+
 ## 1.12.1 — 2026-12-02
 
 修一个真机上一直没触发过的上限：**并发队友数**。
