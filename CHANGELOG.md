@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.14.0 — 2026-12-04
+
+修**崩溃**：DSH 的堆被这个插件的账本撑爆，14 次 OOM 全在这里。
+
+- **现象**：`%AppData%\dsh-tauri\logs\desktop\harness-fatal-*.json` 下 14 份崩溃报告，最后一份写着 `Allocation failed - JavaScript heap out of memory`，4192 MB 上限用掉 4003 MB，RSS 5.1 GB，libuv 里 2301 个 `fs_event` 句柄。
+- **根因：账本占了会话日志的 86–100%**。解帧实测：`session-1058c651` 的日志 225.2 MB（解压 1027 MB / 33495 行），其中 `plugin:dsh-deep-ptc-lead/lead` **16913 条、882.8 MB、占 86%**；`session-31342c24` 的日志 104.7 MB（解压 502.7 MB），账本记录 **10996 条、500.4 MB、占 100%**，其余所有事件加起来只有 1.2 MB。单条记录中位 38976–54999 字节，最大 157889 字节。
+- **三层放大**。其一，**回声**：`foldLead` 收到自己写下的同一条记录时返回的仍是新对象，挂载层于是认作变化、把同样的内容再写一遍——真实日志里有 11 条 seq 相连、载荷哈希完全相同的记录，间隔正好 15 秒（看门狗 tick 一次就再来一轮）。其二，**每次都写全量**：`setAlerts` 与 `mutate` 不做任何差异判断，旧注释还写着 "We cannot cheaply diff here"。其三，**状态本身无界**：最大一条里 `jobs` 占 115938 字节（701 行、700 条 running）、`nudges.stalls` 占 35342 字节（691 个键）。提醒标记只在「这条命令又出输出了」时删除，而队友的后台命令在领队这边永远等不到恢复，所以永远不删。
+- **修法**：`foldLead` 的 LEAD_EVENT 分支先 `parseLeadState`，再与当前状态做 `sameState` 比较，一致就返回**原引用**（宿主据此判定无变化，不再落盘）；`setAlerts` 与 `mutate` 同样先比后写；`nudges` 加 **cap 32**（`MAX_NUDGES`，按 `warnedAt` / `settledAt` 保留最新，丢一个标记最多多提醒一次）。
+- **实测**：只喂真实事件重放，`session-31342c24` 从 **500 MB 降到 0.32 MB**（296 个事件、80 次真变化），`session-1058c651` 从 **883 MB 降到 27.30 MB**（16582 个事件、3521 次变化），末态 8288 字节。`node --test` 597 项全过。
+
+- **What it fixes**: crashes. This plugin's ledger was what filled the DSH heap — all 14 OOM reports come from here.
+- **Symptom**: 14 reports under `%AppData%\dsh-tauri\logs\desktop\harness-fatal-*.json`, the last reading `Allocation failed - JavaScript heap out of memory` at 4003 MB used of a 4192 MB limit, RSS 5.1 GB, 2301 `fs_event` handles in libuv.
+- **The ledger was 86–100% of the session logs.** Unframing them: `session-1058c651` is 225.2 MB on disk (1027 MB / 33495 lines inflated) and `plugin:dsh-deep-ptc-lead/lead` **is 16913 records, 882.8 MB, 86% of it**; `session-31342c24` is 104.7 MB on disk (502.7 MB inflated) where the ledger is **10996 records, 500.4 MB — 100%**, with every other event type together adding up to 1.2 MB. A record is 38976–54999 bytes at the median and 157889 at the worst.
+- **Three multipliers.** First, **echo**: when `foldLead` met a record it had written itself it still returned a fresh object, so the mount layer saw a change and wrote the same bytes back — the real log carries 11 consecutive records with identical payload hashes, spaced exactly 15 seconds apart, which is the watchdog tick. Second, **every write was a full snapshot**: `setAlerts` and `mutate` did not compare before writing; the old comment even said "We cannot cheaply diff here". Third, **the state itself was unbounded**: in the largest record `jobs` took 115938 bytes (701 rows, 700 running) and `nudges.stalls` took 35342 bytes across 691 keys. A marker is dropped only when a job's output resumes, and a teammate's job never resumes on this side, so it never dropped.
+- **Fix**: the LEAD_EVENT branch parses the incoming state and compares it with the current one, returning the **same reference** when nothing changed (the host treats that as no change and writes nothing); `setAlerts` and `mutate` compare before writing; `nudges` is capped at **32** (`MAX_NUDGES`, newest kept by `warnedAt` / `settledAt` — dropping a marker costs at most one extra nudge).
+- **Measured**: replaying only the real events, `session-31342c24` drops from **500 MB to 0.32 MB** (296 events, 80 real changes) and `session-1058c651` from **883 MB to 27.30 MB** (16582 events, 3521 changes), leaving an 8288-byte state. All 597 tests pass.
+
 ## 1.13.0 — 2026-12-04
 
 修一批**僵尸 job**：账本里躺着几十上百条「在跑」的后台命令，其实早就结束了，而且是队友的、领队根本碰不到。

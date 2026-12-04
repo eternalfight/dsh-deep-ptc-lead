@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { blankLeadState, classifyTool, foldLead, isVerificationCommand, JOB_RULE, MAX_JOBS, parseLeadState, registerLeadLedger, LEAD_EVENT, STREAK_RULE } from '../lib/lead/ledger.mjs';
+import { blankLeadState, classifyTool, foldLead, isVerificationCommand, JOB_RULE, MAX_JOBS, MAX_NUDGES, parseLeadState, registerLeadLedger, LEAD_EVENT, STREAK_RULE } from '../lib/lead/ledger.mjs';
 
 const leadState = () => blankLeadState({ agentPreset: 'deep-ptc' });
 const callEvent = (name, args, callId) => ({ type: 'tool/call', data: { callId, name, arguments: JSON.stringify(args) } });
@@ -336,6 +336,13 @@ test('registerLeadLedger folds through the projection and persists via records',
     ['alerts', 'board', 'directWork', 'jobs', 'lastTaskGetAt', 'nudges', 'roster']);
   ledger.mutate(session, state => { state.objective = { text: 'o', status: 'active' }; });
   assert.equal(ledger.view(session).objective.status, 'active');
+  // The watchdog ticks on a timer and re-applies the same alerts every time; a
+  // write per tick is what put 10996 records into a 104 MB log. An update that
+  // changes nothing must not append.
+  const before = persisted.length;
+  ledger.mutate(session, state => { state.objective = { ...state.objective }; });
+  ledger.setAlerts(session, ledger.view(session).alerts);
+  assert.equal(persisted.length, before, 'an unchanged update must not write');
   assert.match(warnings[0][0], /no job event stream/u);
   ledger.dispose();
 });
@@ -449,6 +456,43 @@ test('the write-back record folds a persisted state back, before the preset gate
   assert.equal(foldLead(plain, { type: LEAD_EVENT, data: { v: 1, leadSession: false } }), plain);
   assert.equal(foldLead(plain, { type: LEAD_EVENT, data: { v: 99 } }), plain);
   assert.equal(foldLead(plain, { type: LEAD_EVENT, data: 'nope' }), plain);
+});
+
+// Every append comes straight back through this fold. Returning a fresh object
+// for an identical payload made that echo look like a change, so fold() wrote it
+// again: one session's log carried 11 copies of one record back to back, and
+// 16913 records (883 MB, 86% of the log) for ordinary work. This is the guard.
+test('a write-back that repeats the current state collapses instead of echoing', () => {
+  const state = { ...blankLeadState({ agentPreset: 'deep-ptc' }), turn: 3 };
+  state.jobs = [{ id: 'bash-1', kind: 'bash', purpose: 'build', startedAt: 1, status: 'running', lastActedAt: 2, owner: 's1' }];
+  const echo = foldLead(state, { type: LEAD_EVENT, data: JSON.parse(JSON.stringify(state)) });
+  assert.equal(echo, state, 'the echo must not look like a change');
+
+  // A round trip through the schema alone must not move a single byte either,
+  // or the very first write-back after every restart would re-open the loop.
+  const roundTripped = parseLeadState(JSON.parse(JSON.stringify(state)));
+  assert.equal(JSON.stringify(roundTripped), JSON.stringify(state));
+
+  // A payload that really differs still replaces the cell.
+  const changed = foldLead(state, { type: LEAD_EVENT, data: { ...JSON.parse(JSON.stringify(state)), turn: 4 } });
+  assert.notEqual(changed, state);
+  assert.equal(changed.turn, 4);
+});
+
+// state.nudges is free-form and the watchdog only deletes a marker once the job
+// recovers - which never happens for a teammate's job (JOB_FOREIGN_SESSION). One
+// real session reached 691 stall keys worth 35 KB, rewritten on every fold.
+test('nudge markers are capped when a persisted state is parsed', () => {
+  const stalls = {};
+  for (let n = 1; n <= 60; n += 1) stalls[`bash-${n}`] = { warnedAt: n };
+  const parsed = parseLeadState({
+    ...JSON.parse(JSON.stringify(blankLeadState({ agentPreset: 'deep-ptc' }))),
+    nudges: { stalls },
+  });
+  assert.equal(Object.keys(parsed.nudges.stalls).length, MAX_NUDGES);
+  // The newest markers survive: a dropped one only costs a repeated reminder.
+  assert.ok(parsed.nudges.stalls['bash-60']);
+  assert.equal(parsed.nudges.stalls['bash-1'], undefined);
 });
 
 // The host records the blank-session selection as its own session event

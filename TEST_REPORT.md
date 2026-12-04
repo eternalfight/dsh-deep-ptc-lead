@@ -1,5 +1,19 @@
 # Deep PTC 测试报告 / Test report
 
+## 1.14.0 · 2026-12-04
+
+- Windows、Node 24：**597 项测试全部通过**（1.13.0 的 595 项 + 账本写入 2 项），`npm run check` 通过（version 1.14.0、verifiedUpstream 0.2.2-rc.1、officialTopLevelRows 23、personaWords 1924、environmentsChecked 10、peerPackages 2），`node scripts/build-client.mjs --check` 通过。
+- 新增的两条钉的就是崩溃那两处：读回自己写下的同一条记录必须折叠成**同一个引用**（返回新对象会让挂载层认为状态变了，把同样的字节再写一遍——真实会话里因此出现 11 条内容相同的记录、间隔正好一个看门狗 tick），以及一次不改变任何内容的 `mutate` / `setAlerts` 不得产生任何写入；另有一条：持久化状态被解析时 `nudges` 超过 32 个键要按最新保留 32 个。
+- 实机核对：`%AppData%\dsh-tauri\logs\desktop\` 下 14 份 `harness-fatal-*.json` 全是 JavaScript 堆溢出（最后一份用掉 4003 MB / 4192 MB，RSS 5.1 GB，2301 个 `fs_event` 句柄）。解帧统计：`session-1058c651` 的 225.2 MB 日志里 `plugin:dsh-deep-ptc-lead/lead` 占 882.8 MB（16913 条，86%），`session-31342c24` 的 104.7 MB 日志里占 500.4 MB（10996 条，100%）；单条中位 38976–54999 字节，最大 157889 字节。
+- 按修复后的折叠只喂真实事件重放：`session-1058c651` 883 MB → **27.30 MB**（16582 个事件、3521 次真变化），`session-31342c24` 500 MB → **0.32 MB**（296 个事件、80 次变化），末态 8288 字节。
+- 未在本机执行的：`scripts/check-parity.mjs`、`scripts/check-reachability.mjs`、`scripts/check-lead.mjs` 需要在 Linux / macOS 上带 `PTC_RUNTIME_MODULES` 运行，Windows 上跑不了。
+
+- Windows and Node 24: **all 597 tests pass** (595 from 1.13.0 plus two for ledger writes) and `npm run check` passes (version 1.14.0, verifiedUpstream 0.2.2-rc.1, officialTopLevelRows 23, personaWords 1924, environmentsChecked 10, peerPackages 2); `node scripts/build-client.mjs --check` passes.
+- The two new cases pin the crash paths: a record the ledger wrote itself has to fold back into the **same reference** (returning a fresh object made the mount layer see a change and rewrite identical bytes, which is why a real session holds 11 identical records one watchdog tick apart), and a `mutate` or `setAlerts` that changes nothing may not write at all; plus, a persisted state carrying more than 32 nudge markers keeps the newest 32.
+- Measured here: all 14 `harness-fatal-*.json` reports under `%AppData%\dsh-tauri\logs\desktop\` are JavaScript heap exhaustion (the last at 4003 MB of 4192 MB, RSS 5.1 GB, 2301 `fs_event` handles). Unframed: `plugin:dsh-deep-ptc-lead/lead` is 882.8 MB of `session-1058c651`'s 225.2 MB on disk (16913 records, 86%) and 500.4 MB of `session-31342c24`'s 104.7 MB (10996 records, 100%); a record is 38976–54999 bytes at the median, 157889 at the worst.
+- Replaying only the real events through the fixed fold: `session-1058c651` 883 MB → **27.30 MB** (16582 events, 3521 real changes) and `session-31342c24` 500 MB → **0.32 MB** (296 events, 80 changes), an 8288-byte final state.
+- Not run on this machine: `scripts/check-parity.mjs`, `scripts/check-reachability.mjs` and `scripts/check-lead.mjs` need Linux or macOS with `PTC_RUNTIME_MODULES`.
+
 ## 1.13.0 · 2026-12-04
 
 - Windows、Node 24：**595 项测试全部通过**（1.12.2 的 590 项 + 僵尸 job 5 项），`npm run check` 通过（version 1.13.0、verifiedUpstream 0.2.2-rc.1、officialTopLevelRows 23、personaWords 1924、environmentsChecked 10、peerPackages 2），`node scripts/build-client.mjs --check` 通过。
