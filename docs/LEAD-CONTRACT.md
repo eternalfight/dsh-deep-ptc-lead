@@ -20,7 +20,7 @@
   objective: { text: string, status: 'none'|'active'|'paused'|'blocked'|'complete' },
   roster: [ { name, status, lastSeenAt } ],
   board:  [ { id, subject, status, owner, writeScopes: [], blockedBy: [] } ],
-  jobs:   [ { id, kind, purpose, startedAt, status, lastActedAt } ],
+  jobs:   [ { id, kind, purpose, startedAt, status, lastActedAt, owner } ],  // cap 24（MAX_JOBS，结束行先淘汰）；owner 为会话 id，非本会话的 registered 不入账（JOB_FOREIGN_SESSION）
   directWork: { count: number, lastTool?: string, overrides: number, turn: number, files: string[] },
   nudges: { jobStall?: Record<jobId, { warnedAt: number }>, idleWarnedAt?: number[], escalated?: boolean },
   lastTaskGetAt?: number,
@@ -42,7 +42,7 @@
 | team_task_update | claim→owner；complete→status='completed'；edit→subject/writeScopes；reopen→status='pending'；set_dependencies→blockedBy |
 | create_goal / `goal/changed` 服务事件（ctx.goals） | objective.text/status（GoalView.phase 直映射） |
 | todo_write | 条目并入 board，id=`todo:<index>`，status=pending/in_progress/completed（供「未认领」行与 next-action 优先级 §5 使用） |
-| `ctx.jobs.events` `registered`/`settled`/`output` | jobs upsert {id,kind,label→purpose,startedAt,status}；`output{id,total}` → lastActedAt=ts；settled→status（cause 映射 completed/killed/failed） |
+| `ctx.jobs.events` `registered`/`settled`/`output` | jobs upsert {id,kind,label→purpose,startedAt,status,owner}；`output{id,total}` → lastActedAt=ts；settled→status（`job.status` 优先，否则 cause 映射 completed/killed/failed）并可用 `finishedAt` 刷新 lastActedAt。**两种形状都要认**：实时流是 `{type,job:view,cause,awaited}`（`view` 带 `owner`），会话日志是扁平 `{jobId,owner,kind,label,startedAt[,status,cause]}` —— 只读 `data.job` 会让重启重放一条行都建不起来（实测 job rows 0）。`owner !== leadSessionId` 的 registered 直接丢弃 |
 | write/edit/ops_write_file/ops_edit_file/ops_replace/ops_copy/ops_move/ops_remove/ops_bash/bash/pwsh/zsh（= GUARD-SPEC §1 PRODUCTION） | `directWork.count+1`、lastTool=name、files push 规范化 path（args 的 path/file_path/target；cap 20）。shell 中纯 `git status|log|diff|show --stat`、`npm test|run check|run lint` 前缀 = VERIFICATION：count+1 但不重置、不拒绝（isVerificationCommand 保守前缀表，与 guard 共享同一实现约定） |
 | **`tool/ptc-dispatch-start`（PTC 传输上的真实子调用）** | 同 PRODUCTION/COORDINATION 分类，但**按 `data.name` 判**、dedupe 用 `subCallId`。这是 PTC 会话里唯一能看到真实工具名的事件；`tool/call` 那一条永远是 `run_code` 包装（见下行） |
 | run_code（= GUARD-SPEC §1 TRANSPORT） | **no-op**（既不计 production 也不计 coordination）：PTC 下它是传输层，不是一件活。旧实现把它当 PRODUCTION，导致连击每步 +1 而与实际动作无关、协调子调用全不可见、拒绝落在整个会话的工具面上（实测 486 连击 / 越权 0 / 连拒 7 次） |
@@ -132,7 +132,7 @@ installLeadCompaction() → undefined               // RESERVED no-op：compacti
 - TBD-3 job 输出活动读取：**CLOSED**（JobEvents 'output' + JobView.output.total 增量 + readAt 非消费）。
 
 ## 7. 测试契约（task-2，node --test + assert，风格照 test/reachability.test.mjs / test/cards-context.test.mjs）
-- `test/lead-ledger.test.mjs`：blankLeadState/foldLead 纯函数直测——tool/call+result 喂事件（arguments 为 JSON.stringify 字符串）、COORDINATION 重置、PRODUCTION 计数、VERIFICATION 不重置、update_goal(complete) 不改 count、team_task_get→lastTaskGetAt、todo→board、jobs 事件折叠、seen 重放幂等、turn 变化清 overrides、cap（files 20/seen 64/alerts 4）、非 deep-ptc 会话 no-op。
+- `test/lead-ledger.test.mjs`：blankLeadState/foldLead 纯函数直测——tool/call+result 喂事件（arguments 为 JSON.stringify 字符串）、COORDINATION 重置、PRODUCTION 计数、VERIFICATION 不重置、update_goal(complete) 不改 count、team_task_get→lastTaskGetAt、todo→board、jobs 事件折叠（**实时 `{job}` 与日志扁平 `{jobId}` 两种形状各一组**）、settle 指向具名行而非首行、队友 job（`owner !== leadSessionId`）不入账、旧 `jobRule` 的 running 行退役、jobs cap 24（结束行先淘汰）、seen 重放幂等、turn 变化清 overrides、cap（files 20/seen 64/alerts 4）、非 deep-ptc 会话 no-op。
 - `test/lead-anchor.test.mjs`：renderLedger 纯测（首行/⚠ 区存在与顺序/roster/ready ids/job 年龄/截断上限/长度 < 1600 字符）；pre-step 挂载用最小 fake ctx（ctx.on waterfall + effect，模式照 cards-context.test fakeHost）：旧锚剔除、每步恰一条、leadMode=off 与非 lead agent 不注入、异常透传 next；persona：replaceDelegateSection 边界/幂等 + leadPersonaText 含决策树关键词。
 
 ## 8. 子集与全量测试注意（lead m00377 定）

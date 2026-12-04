@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.13.0 — 2026-12-04
+
+修一批**僵尸 job**：账本里躺着几十上百条「在跑」的后台命令，其实早就结束了，而且是队友的、领队根本碰不到。
+
+- **现象**：领队的 `【LEAD LEDGER】` 里「在跑」永远是几条几十小时前的命令；看门狗不停告警「已 1900+ 分钟无输出增长」。实测投影缓存里 555 个领队会话共 **1578 条 job 行，1572 条是 running**，最坏一个会话 699 行。
+- **原因有三层**。其一，`job/registered` 在实时流里是 `{job: view}`，在会话日志里是扁平的 `{jobId, owner, kind, label, startedAt}`，而折叠只读 `data.job` —— 于是**重启重放一条行都建不起来**（实测 88 个 job 事件喂进去，剩余行数 0），旧行永远停在 running。其二，settle 分支的谓词 `state.jobs.find(job => job.id === String(job.id ?? …))` 把自己的参数当成外层变量，**谓词恒为真**：每次结算都改到数组第一行，真正结束的那条保持 running。其三，`ctx.jobs.events.subscribe({ owners: 'scope' })` 会把队友会话的 job 一起收进来，于是**队友的后台命令被记进领队的账本**——而领队在自己的会话里既读不到也杀不掉它们（宿主 `assertAccess` 抛 `JOB_FOREIGN_SESSION`）。
+- **修法**：`jobFacts()` 同时认两种形状；settle 按 `jobId` 定位具名行（并优先用 `job.status`，`finishedAt` 刷新 `lastActedAt`）；账本记 `leadSessionId`，`owner` 不等于自己的 registered 直接丢弃；`jobs` 加 **cap 24**，淘汰时先扔已结束的行；`dedupeKey` 的 settle 键改成 `${jobId}:${status}`，同一 job 的多次结算都能折叠。
+- **旧行退役**：新增规则号 `JOB_RULE = 2`。旧规则写下的行没有 owner，running 的那些无法分辨是不是队友的、也永远无法结算，**整批退役**（已结束的行保留，它们还能解释一次失败）。实测把这份退役规则套到真实缓存上：1578 行 → 6 行，1572 条 running → **0**。
+- **实测**：`node --test` 595 项全过（新增 6 条：日志扁平形状能建行、结算改到具名行、队友 job 不入账、旧规则 running 行退役、jobs cap 24 先淘汰结束行、实时形状回归）。
+
+- **What it fixes**: a pile of zombie jobs — dozens to hundreds of "running" background commands in the ledger that had long since finished, belonged to a teammate, and could never be touched from the Lead's session.
+- **Three layers**. The live stream reports `{job: view}` while the session log — the only source a restart has — writes the same facts flat as `{jobId, owner, kind, label, startedAt}`, and the fold read only `data.job`, so a replay rebuilt no rows at all (88 job events in, 0 rows out) and the old rows stayed running forever. The settle branch's predicate shadowed its own parameter, so `job.id === job.id` was always true and every settlement marked the first row. And `subscribe({ owners: 'scope' })` delivers teammates' jobs too, so their background commands were filed here — where the Lead can neither read nor kill them (`JOB_FOREIGN_SESSION`).
+- **Fix**: `jobFacts()` accepts both shapes; settlements target the named row and prefer `job.status`; the ledger records `leadSessionId` and drops a registration whose owner is not this session; `jobs` is capped at 24, evicting finished rows first; the settle dedupe key is `${jobId}:${status}` so a job settled twice still folds.
+- **Retirement**: `JOB_RULE = 2`. Rows written before it carry no owner, so a running one cannot be told apart from a teammate's and can never settle — those retire (settled rows stay, they still explain a failure). Measured on the real cache: 1578 rows → 6, running 1572 → 0.
+- **Measured**: all 595 tests pass, including six new ones for the log shape, the named settlement, the teammate filter, the retirement, the cap, and the live shape.
+
 ## 1.12.2 — 2026-12-02
 
 修一个会让领队**卡在一条永远做不到的指令上**的问题：它自己的待办清单被当成了团队任务板。

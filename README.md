@@ -2,13 +2,20 @@
 
 你的需求被整理成「本次任务」：在一张卡里逐条确认，进行中显示在输入框上方，完成或放弃后归档进特点卡片，留下整个工作区的任务记录。模型发出的结果卡片自动并排，审批、提问和提案在对话里即时出现、互不排队。卡片等你时有提示音和右下角弹窗（音量可调、可换成自己的音频片段），手机上的 DSH Go 也能回答；模型可以自己打开虚拟 DSH 测试插件。想先去睡一觉时打开侧边栏的**深度睡眠**：模型把还缺的问题一次问完，你确认设定后它自己跑到目标完成，中途不再打断你。
 
-[English](README.en.md) · MIT · 当前版本 **1.12.2**
+[English](README.en.md) · MIT · 当前版本 **1.13.0**
 
 [更新日志](CHANGELOG.md) · [测试报告](TEST_REPORT.md) · [插件协作与验证范围](COMPATIBILITY.md)
 
 深度 PTC 是 DeepSeek Harness 的 Agent 模式，支持进度汇报、澄清提问、按任务规模制定计划，以及可插话的后台任务。它以已安装的官方 PTC 预设为基础，提供可选执行环境、按需加载工具和 Skill，以及面向第三方插件的两层预设身份适配。卡片同时面向人和模型：你看到清晰的卡片，模型读到带编号、出处和状态的精确上下文；任务卡把你消息里的目标、约束和验收标准整理成条目，确认后可以把原话移出模型上下文。互动卡片不再有条数上限，特点卡片与任务卡能容纳的记录大幅提高；验收随做随验，中途新增的任务会把自己的验收标准补进同一张卡。插件内置与 DSH 已装的每个 skill 都能单独设置「模型可见」。
 
 面板位于对话区侧边，包含执行环境、深度睡眠模式、深度创造模式与虚拟 DSH、子代理、后台任务、输出文件、SSH 连接和工具状态。面板宽度可拖动调整。小胶囊用于展开和收起面板，默认在输入框下方，也可放进工具栏或隐藏。设置里有独立的「深度 PTC」页。界面特效采用轻量渲染，检测到外观插件时默认关闭。
+
+## 1.13.0 的变化
+
+- **僵尸 job 清了**。账本里一直躺着几十上百条「在跑」的后台命令，其实早就结束、而且多数是队友的。现在 `jobs` 只留自己的（`owner` 不等于本会话的一律不入账），列表上限 24 并先淘汰已结束的行；实测真实缓存里 1578 行 / 1572 条 running 降到 6 行 / 0 条 running。
+- **重启后 job 行能重建**：会话日志里 `job/registered` 是扁平形状（`jobId`/`owner`/`kind`/`label`/`startedAt`），以前只认实时流的 `{job: view}`，于是重放一条行也建不起来——旧行就永远停在 running。现在两种形状都认。
+- **结算改到对的行**：旧的谓词把自己的参数当外层变量，恒为真，每次结算都改到数组第一行，真正结束的那条继续 running。已按 `jobId` 定位具名行。
+- **旧行一次性退役**：`JOB_RULE = 2`。旧规则的行没有 owner，running 的那些永远无法结算，整批清掉；已结束的保留。
 
 ## 1.12.2 的变化
 
@@ -529,10 +536,10 @@ Deep PTC 可以把其他插件提供的能力接进同一项任务：用 **DrawA
 plugin_manager({ action: "install_bundle", target: "github:eternalfight/dsh-deep-ptc-lead" })
 // 也可从本地目录或安装包安装：
 plugin_manager({ action: "install_bundle", target: "C:\\path\\to\\dsh-deep-ptc-lead" })
-// 或 target: "C:\\path\\to\\dsh-deep-ptc-lead-1.12.2.tgz"
+// 或 target: "C:\\path\\to\\dsh-deep-ptc-lead-1.13.0.tgz"
 ```
 
-GitHub 地址安装的是确实推到 `https://github.com/eternalfight/dsh-deep-ptc-lead` 上的内容（tag `v1.12.2`）；本地升级不会自动发布到 GitHub/npm。
+GitHub 地址安装的是确实推到 `https://github.com/eternalfight/dsh-deep-ptc-lead` 上的内容（tag `v1.13.0`）；本地升级不会自动发布到 GitHub/npm。
 
 本分支尚未上 npm：npm 上的 `dsh-deep-ptc-mode` 属于上游，已由其自己发到 2.6.5；`dsh-deep-ptc-lead` 还没发布。在此之前用 GitHub 地址、本地目录，或 `npm pack` 出来的 `.tgz` 安装。
 

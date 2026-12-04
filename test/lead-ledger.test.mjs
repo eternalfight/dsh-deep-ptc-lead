@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { blankLeadState, classifyTool, foldLead, isVerificationCommand, parseLeadState, registerLeadLedger, LEAD_EVENT, STREAK_RULE } from '../lib/lead/ledger.mjs';
+import { blankLeadState, classifyTool, foldLead, isVerificationCommand, JOB_RULE, MAX_JOBS, parseLeadState, registerLeadLedger, LEAD_EVENT, STREAK_RULE } from '../lib/lead/ledger.mjs';
 
 const leadState = () => blankLeadState({ agentPreset: 'deep-ptc' });
 const callEvent = (name, args, callId) => ({ type: 'tool/call', data: { callId, name, arguments: JSON.stringify(args) } });
@@ -229,7 +229,7 @@ test('turn changes clear overrides and seen events replay as no-ops', () => {
 test('job events fold into the jobs list', () => {
   let state = leadState();
   state = foldLead(state, { type: 'job/registered', data: { job: { id: 'j1', kind: 'shell', label: 'build', startedAt: 100 } } }, 300);
-  assert.deepEqual(state.jobs, [{ id: 'j1', kind: 'shell', purpose: 'build', startedAt: 100, status: 'running', lastActedAt: 300 }]);
+  assert.deepEqual(state.jobs, [{ id: 'j1', kind: 'shell', purpose: 'build', startedAt: 100, owner: null, status: 'running', lastActedAt: 300 }]);
   state = foldLead(state, { type: 'job/output', data: { id: 'j1', total: 5 } }, 400);
   assert.equal(state.jobs[0].lastActedAt, 400);
   assert.equal(foldLead(state, { type: 'job/output', data: { id: 'j1', total: 5 } }, 450), state, 'same-total output replay must be a no-op');
@@ -237,6 +237,66 @@ test('job events fold into the jobs list', () => {
   assert.equal(state.jobs[0].lastActedAt, 500);
   state = foldLead(state, { type: 'job/settled', data: { job: { id: 'j1' }, cause: 'kill' } }, 600);
   assert.equal(state.jobs[0].status, 'killed');
+});
+
+test('the logged job shape builds rows on replay', () => {
+  // The session log is the only source a restart has, and it writes the facts
+  // flat (jobId/owner/kind/label/startedAt) rather than nested under `job`.
+  // Reading only data.job meant a restarted ledger rebuilt no job history at all.
+  let state = leadState();
+  state = foldLead(state, { type: 'job/registered', data: { jobId: 'bash-1', kind: 'bash', label: 'run tests', startedAt: 1000 } }, 1100);
+  assert.deepEqual(state.jobs, [{ id: 'bash-1', kind: 'bash', purpose: 'run tests', startedAt: 1000, owner: null, status: 'running', lastActedAt: 1100 }]);
+  state = foldLead(state, { type: 'job/settled', data: { jobId: 'bash-1', status: 'completed', cause: 'producer' } }, 2000);
+  assert.equal(state.jobs[0].status, 'completed');
+  assert.equal(state.jobs[0].lastActedAt, 1100, 'a flat settle carries no finishedAt; the last output stays the mark');
+});
+
+test('a settlement marks the job it names, not the first row', () => {
+  // The old predicate reused `job` as its own parameter, so `job.id === ...`
+  // compared a row to itself and the first entry absorbed every settlement.
+  const state = foldAll(leadState(), [
+    { type: 'job/registered', data: { jobId: 'j1', kind: 'bash', label: 'one', startedAt: 1 } },
+    { type: 'job/registered', data: { jobId: 'j2', kind: 'bash', label: 'two', startedAt: 2 } },
+    { type: 'job/registered', data: { jobId: 'j3', kind: 'bash', label: 'three', startedAt: 3 } },
+    { type: 'job/settled', data: { jobId: 'j2', status: 'completed' } },
+  ]);
+  assert.deepEqual(state.jobs.map(row => row.status), ['running', 'completed', 'running']);
+});
+
+test("a teammate's job is not filed in the Lead's ledger", () => {
+  // dsh-jobs-local shares the job scope with child sessions but refuses
+  // cross-session access (JOB_FOREIGN_SESSION), so a teammate's background
+  // command is work the Lead can neither read nor kill.
+  const state = foldAll(blankLeadState({ id: 'session-lead', agentPreset: 'deep-ptc' }), [
+    { type: 'job/registered', data: { jobId: 'mine', owner: 'session-lead', kind: 'bash', label: 'build', startedAt: 1 } },
+    { type: 'job/registered', data: { jobId: 'theirs', owner: 'session-art4', kind: 'bash', label: 'render', startedAt: 2 } },
+  ]);
+  assert.deepEqual(state.jobs.map(row => row.id), ['mine']);
+});
+
+test('running rows written before the owner rule retire', () => {
+  // Those rows carry no owner, so a running one cannot be told apart from a
+  // teammate's; they would otherwise greet every restart as unkillable work.
+  const legacy = parseLeadState({
+    v: 1, leadSession: true, turn: 3, jobs: [
+      { id: 'old-run', kind: 'bash', purpose: 'x', startedAt: 1, status: 'running', lastActedAt: 2 },
+      { id: 'old-done', kind: 'bash', purpose: 'y', startedAt: 1, status: 'completed', lastActedAt: 2 },
+    ],
+  });
+  assert.deepEqual(legacy.jobs.map(row => row.id), ['old-done']);
+  assert.equal(legacy.jobRule, JOB_RULE);
+});
+
+test('the jobs list is capped, dropping finished rows first', () => {
+  const events = [];
+  for (let index = 0; index < MAX_JOBS + 6; index += 1) {
+    events.push({ type: 'job/registered', data: { jobId: `j${index}`, kind: 'bash', label: 'x', startedAt: index } });
+  }
+  events.push({ type: 'job/settled', data: { jobId: 'j0', status: 'completed' } });
+  const state = foldAll(leadState(), events);
+  assert.equal(state.jobs.length, MAX_JOBS);
+  assert.equal(state.jobs.some(row => row.id === 'j0'), false, 'the settled row goes first');
+  assert.equal(state.jobs[state.jobs.length - 1].id, `j${MAX_JOBS + 5}`);
 });
 
 test('caps bound direct-write files and the seen memo', () => {

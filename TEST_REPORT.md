@@ -1,5 +1,19 @@
 # Deep PTC 测试报告 / Test report
 
+## 1.13.0 · 2026-12-04
+
+- Windows、Node 24：**595 项测试全部通过**（1.12.2 的 590 项 + 僵尸 job 5 项），`npm run check` 通过（version 1.13.0、verifiedUpstream 0.2.2-rc.1、officialTopLevelRows 23、personaWords 1924、environmentsChecked 10、peerPackages 2），`node scripts/build-client.mjs --check` 通过。
+- 新增用例钉的是真机上量出来的三处缺口：会话日志的扁平 `job/registered` 形状（`jobId` 而非 `{job:{id}}`）必须能建行，否则重启后一条 job 行都重建不出来；结算必须改到 `jobId` 指向的那一行，而不是数组第一行（旧谓词遮蔽了变量，恒为真）；`owner` 不属于本会话的 registered 一律不入账（队友的 job 在领队会话里既读不到也杀不掉）。
+- 另两条：旧 `JOB_RULE` 写下的 running 行整批退役（已结束的保留），以及 `jobs` 上限 24，超出时先淘汰已结束的行。
+- 实机核对：把真实投影缓存（555 个领队会话）按新规则解析，1578 行 / 1572 条 running → **6 行 / 0 条 running**；把 `session-6b6c824c` 的 9008 行日志逐条重放，job 行数此前恒为 0，现为 1 行且状态正确。
+- 未在本机执行的：`scripts/check-parity.mjs`、`scripts/check-reachability.mjs`、`scripts/check-lead.mjs` 需要在 Linux / macOS 上带 `PTC_RUNTIME_MODULES` 运行，Windows 上跑不了。
+
+- Windows and Node 24: **all 595 tests pass** (590 from 1.12.2 plus five for the zombie jobs) and `npm run check` passes (version 1.13.0, verifiedUpstream 0.2.2-rc.1, officialTopLevelRows 23, personaWords 1924, environmentsChecked 10, peerPackages 2); `node scripts/build-client.mjs --check` passes.
+- The new cases pin three gaps measured on the real machine: the flat `job/registered` shape in the session log (`jobId`, not `{job:{id}}`) has to build a row or a restart rebuilds none at all; a settlement has to land on the row the `jobId` names rather than the first entry (the old predicate shadowed the variable and was always true); and a registration whose `owner` is another session is never filed, because a teammate's job can be neither read nor killed from the Lead's session.
+- Two more: rows written under the old `JOB_RULE` retire if still running (settled ones stay), and `jobs` is capped at 24 with finished rows evicted first.
+- Measured against the real projection cache (555 lead sessions): 1578 rows and 1572 running became **6 rows and 0 running**; replaying the 9008-line log of `session-6b6c824c` used to yield 0 job rows and now yields 1, with the right status.
+- Not run on this machine: `scripts/check-parity.mjs`, `scripts/check-reachability.mjs` and `scripts/check-lead.mjs` need Linux or macOS with `PTC_RUNTIME_MODULES`.
+
 ## 1.12.2 · 2026-12-02
 
 - Windows、Node 24：**590 项测试全部通过**（1.12.1 的 577 项 + 清单与任务板分流 13 项），`npm run check` 通过（version 1.12.2、verifiedUpstream 0.2.2-rc.1、officialTopLevelRows 23、personaWords 1924、environmentsChecked 10、peerPackages 2），`node scripts/build-client.mjs --check` 通过。

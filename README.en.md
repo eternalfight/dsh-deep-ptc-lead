@@ -1,12 +1,19 @@
 # Deep PTC mode
 
-[中文](README.md) · MIT · **1.12.2**
+[中文](README.md) · MIT · **1.13.0**
 
 [Changelog](CHANGELOG.md) · [Test report](TEST_REPORT.md) · [Plugin workflows and verification](COMPATIBILITY.md)
 
 Deep PTC is a DeepSeek Harness agent mode with progress reports, clarifying questions, task-size planning, and interruptible background work. It builds on the installed official PTC preset with selectable shells, on-demand tools and skills, and a two-layer preset identity adapter for third-party plugins. Cards face both you and the model: you see a clear card, the model reads precise context with ids, sources and states; the task brief files the goals, constraints and acceptance criteria in your messages and, once you confirm, can take the raw messages out of the model's context. Interactive cards are uncapped, project cards and the task brief hold far more records, and acceptance is verified as the work proceeds, with every task you add mid-way bringing its own checks. Every skill this plugin and DSH can load is listed in settings with its own model-visibility switch. Alert sounds are adjustable and can use your own clipped audio. When you want to step away, turn on **deep sleep** in the side panel: the model asks every open question in one batch, and after you confirm the settings it works on its own until the objective is complete without interrupting you again.
 
 The panel sits beside the conversation and shows the environment, Deep sleep mode, Deep creative mode with the virtual DSH, subagents, jobs, output files, SSH connections and tool state. The panel width can be dragged. The capsule expands or collapses it; it sits below the composer by default and can move into the toolbar or be hidden. Deep PTC also has its own settings page. Visual effects are lightweight and start off when an appearance plugin is installed.
+
+## Changes in 1.13.0
+
+- **The zombie jobs are gone.** The ledger had been carrying dozens to hundreds of "running" background commands that had long since finished — most of them a teammate's. `jobs` now keeps only this session's own rows (a registration whose owner is someone else is dropped), is capped at 24 and evicts finished rows first. Measured on the real cache: 1578 rows and 1572 running became 6 rows and 0 running.
+- **Job rows survive a restart**: the session log writes `job/registered` flat (`jobId`/`owner`/`kind`/`label`/`startedAt`), and only the live `{job: view}` shape used to be read, so a replay rebuilt no rows and the old ones stayed running forever. Both shapes are read now.
+- **Settlements name their row**: the old predicate reused its own parameter, so it was always true and every settlement marked the first entry. It now finds the row by `jobId`.
+- **Old rows retire once**: `JOB_RULE = 2`. Rows written before it carry no owner, so a running one could never settle; those clear out while settled rows stay.
 
 ## Changes in 1.12.2
 
@@ -525,10 +532,10 @@ Requires Node `>=24` and DSH `>=0.2.2-rc.1`. The installer rejects the current p
 plugin_manager({ action: "install_bundle", target: "github:eternalfight/dsh-deep-ptc-lead" })
 // Or from a local checkout or archive:
 plugin_manager({ action: "install_bundle", target: "C:\\path\\to\\dsh-deep-ptc-lead" })
-// Or target: "C:\\path\\to\\dsh-deep-ptc-lead-1.12.2.tgz"
+// Or target: "C:\\path\\to\\dsh-deep-ptc-lead-1.13.0.tgz"
 ```
 
-The repository locator installs what was actually pushed to `https://github.com/eternalfight/dsh-deep-ptc-lead`, tag `v1.12.2`; a local upgrade does not publish to GitHub or npm.
+The repository locator installs what was actually pushed to `https://github.com/eternalfight/dsh-deep-ptc-lead`, tag `v1.13.0`; a local upgrade does not publish to GitHub or npm.
 
 This fork is not on npm: the name `dsh-deep-ptc-mode` on npm belongs to upstream and already carries its own 2.6.5, and `dsh-deep-ptc-lead` has not been published yet. Use the repository locator, a local checkout or the `.tgz` from `npm pack` until a release is published under its own name.
 
