@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.14.1 — 2026-12-05
+
+修**崩溃的最后一环**：1.14.0 只让账本不再增长，已经写进老会话日志的那 987 MB 还在，打开那个会话仍要把它们全解压、全解析进内存。
+
+- **现象**：换上 1.14.0 之后又崩了一次（2026-12-05 06:37:58Z，pid 16348，连续跑了 13.7 小时）。崩溃报告 `harness-fatal-37032-1796374711817900100-3.json` 里 `old_space` 用掉 3353.8 MB（占上限 4192 MB 的 93%），`used 3593.4 MB`，RSS 4.4 GB。同期该会话账本只写了 **1007 条 / 10.3 MB**——增长已经停了，撑爆的是**加载**。
+- **代价在哪**：把那个会话整块读进来、逐帧解压、把 34928 个事件全部解析，RSS 从 76 MB 涨到 **2158 MB**；折叠之后末态只有 11894 字节。会话事件流在宿主里是**无上限的内存数组**（`dsh-session` 里 `this.eventsSnapshot ??= Object.freeze([...this.log])`，全包搜不到任何长度上限），所以日志多大，打开就吃多大。
+- **新工具 `scripts/slim-ledger.mjs`**：逐帧解压日志，把**除最后一条之外的每条账本记录**替换成最小骨架 `{"v":1}`（保留原 `type`/`seq`/`time`/`ignorable`，两条账本族名都认），最后一条真实账本原样留下当终态快照，然后重新压缩写回。改前先备份到 `.ledger-backup/<时间戳>/<会话>/`，改写后读回校验：行数与账本条数必须一致、未被改写的行必须逐字节（sha256）相同，任一不符就保留原文件。
+- **为什么不是删行**：宿主的 `Relationships` 用 `seq` 直接索引事件数组（`earlier(value, seq)` 里 `if (coordinate >= seq) throw`），`sourceEventSeqs`、`surfaceOp.startSeq/endSeq`、`tool/result` 的 id 后缀都引用 `seq`。删行就要全线重编号，一处漏改就损坏会话；换骨架则**一条不删、一个号不动**，风险面只剩一个：骨架必须是最小合法状态——`parseLeadState({v:1})` 接受，`foldLead` 收到它返回同一引用（天然空操作），已用安装版实测。
+- **实测（真机，已备份）**：`session-1058c651` **231.3 MB → 12.4 MB**（22323 / 22324 条换骨架，最后一条留在 seq 37890，37900 条记录数量不变）；`session-31342c24` **104.7 MB → 728.4 kB**；`session-fddc6768` **35.8 MB → 1.3 MB**。三个会话改写前后分别折叠：行数、账本条数、`seqBad` 全一致，**末态 JSON 逐字节相同**（turn 178 / count 0 / jobRule 2 / jobs 21 / board 13 / roster 16）。
+- **用法**：`node scripts/slim-ledger.mjs <session.v4.jsonl.zstd 或会话目录>`，先跑 `--dry-run` 看能省多少（`--check` 只校验不改），`--backup-root` 换备份位置，`--force` 越过 `session.lock`（不建议）。
+- **测试**：新增 `test/slim-ledger.test.mjs` 14 项（骨架保留 type/seq/time、旧名也认、行数不变、无账本行跳过、最后一条原样保留、`verifyRows` 抓 seq 漂移、编解码逐字节往返、真落盘+备份字节一致、dry-run 不写盘、锁文件拒改），`node --test` **611 项全过**。
+
+- **What it fixes**: the last piece of the crash. 1.14.0 stopped the ledger from growing, but the 987 MB already written into old session logs was still there, and opening such a session still inflates and parses all of it into memory.
+- **Symptom**: one more crash after 1.14.0 (2026-12-05 06:37:58Z, pid 16348, 13.7 hours of uptime). The report `harness-fatal-37032-1796374711817900100-3.json` shows `old_space` at 3353.8 MB — 93% of the 4192 MB limit — with `used 3593.4 MB` and 4.4 GB RSS. Over the same window that session's ledger wrote only **1007 records / 10.3 MB**: growth had stopped; **loading** is what killed it.
+- **The cost**: reading that session whole, inflating every frame, and parsing all 34928 events takes RSS from 76 MB to **2158 MB**, and the folded state is 11894 bytes. The host keeps the event stream in an **uncapped in-memory array** (`this.eventsSnapshot ??= Object.freeze([...this.log])`, and nothing in the package bounds its length), so a log costs its own size to open.
+- **New `scripts/slim-ledger.mjs`**: inflate the log frame by frame, replace **every ledger record except the last** with the minimal skeleton `{"v":1}` (keeping `type`/`seq`/`time`/`ignorable`, accepting both ledger names), keep the last real record as the final snapshot, recompress and write back. It backs the original up under `.ledger-backup/<timestamp>/<session>/` first, then reads the result back and refuses to keep it unless the record count and ledger count match and every untouched row is byte-identical (sha256).
+- **Why not delete rows**: the host's `Relationships` indexes the event array by `seq` (`if (coordinate >= seq) throw`), and `sourceEventSeqs`, `surfaceOp.startSeq/endSeq` and `tool/result` id suffixes all reference it. Deleting rows means renumbering everything and one missed spot corrupts the session; the skeleton keeps every row and every number. The only thing it relies on — that the skeleton is a legal minimal state — is verified against the installed build: `parseLeadState({v:1})` accepts it and `foldLead` returns the same reference.
+- **Measured on this machine, backups kept**: `session-1058c651` **231.3 MB → 12.4 MB** (22323 of 22324 records replaced, last one kept at seq 37890, 37900 records unchanged), `session-31342c24` **104.7 MB → 728.4 kB**, `session-fddc6768` **35.8 MB → 1.3 MB**. Folding each session before and after gives the same record count, the same ledger count, no `seq` drift, and a **byte-identical final state** (turn 178 / count 0 / jobRule 2 / jobs 21 / board 13 / roster 16).
+- **Usage**: `node scripts/slim-ledger.mjs <session.v4.jsonl.zstd or session directory>`; `--dry-run` reports the saving, `--check` only verifies, `--backup-root` moves the backup, `--force` overrides `session.lock` (not recommended).
+- **Tests**: 14 new cases in `test/slim-ledger.test.mjs` (skeleton keeps type/seq/time, old name accepted, no row dropped, sessions without ledger rows are skipped, the last record survives, `verifyRows` catches seq drift, encode/decode round-trips byte for byte, the real rewrite keeps a byte-identical backup, dry-run writes nothing, a lock file refuses the rewrite); **all 611 tests pass**.
+
 ## 1.14.0 — 2026-12-04
 
 修**崩溃**：DSH 的堆被这个插件的账本撑爆，14 次 OOM 全在这里。

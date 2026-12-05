@@ -1,12 +1,19 @@
 # Deep PTC mode
 
-[中文](README.md) · MIT · **1.14.0**
+[中文](README.md) · MIT · **1.14.1**
 
 [Changelog](CHANGELOG.md) · [Test report](TEST_REPORT.md) · [Plugin workflows and verification](COMPATIBILITY.md)
 
 Deep PTC is a DeepSeek Harness agent mode with progress reports, clarifying questions, task-size planning, and interruptible background work. It builds on the installed official PTC preset with selectable shells, on-demand tools and skills, and a two-layer preset identity adapter for third-party plugins. Cards face both you and the model: you see a clear card, the model reads precise context with ids, sources and states; the task brief files the goals, constraints and acceptance criteria in your messages and, once you confirm, can take the raw messages out of the model's context. Interactive cards are uncapped, project cards and the task brief hold far more records, and acceptance is verified as the work proceeds, with every task you add mid-way bringing its own checks. Every skill this plugin and DSH can load is listed in settings with its own model-visibility switch. Alert sounds are adjustable and can use your own clipped audio. When you want to step away, turn on **deep sleep** in the side panel: the model asks every open question in one batch, and after you confirm the settings it works on its own until the objective is complete without interrupting you again.
 
 The panel sits beside the conversation and shows the environment, Deep sleep mode, Deep creative mode with the virtual DSH, subagents, jobs, output files, SSH connections and tool state. The panel width can be dragged. The capsule expands or collapses it; it sits below the composer by default and can move into the toolbar or be hidden. Deep PTC also has its own settings page. Visual effects are lightweight and start off when an appearance plugin is installed.
+
+## Changes in 1.14.1
+
+- **The ledger already written into old sessions can be cleared out.** 1.14.0 stopped it growing, but what was already in the logs stayed: opening the 231 MB session inflates and parses 34928 events and takes memory from 76 MB to **2158 MB**, for a final state of 11894 bytes. The host keeps the event stream in an uncapped in-memory array, so a log costs its own size to open.
+- **`scripts/slim-ledger.mjs`** inflates frame by frame, replaces every ledger record except the last with the minimal skeleton `{"v":1}` (keeping type/seq/time, accepting both ledger names), keeps the last real record as the final snapshot, and recompresses. The original is backed up under `.ledger-backup/<timestamp>/`, and the result is read back and checked for record count, ledger count and byte-identical untouched rows before it replaces anything.
+- **No row is deleted.** The host's `Relationships` uses `seq` as an index into the event array, and `sourceEventSeqs`, `surfaceOp` and `tool/result` id suffixes reference it; deleting rows means renumbering everything, while the skeleton moves no numbers at all.
+- **Measured**: 231.3 MB → **12.4 MB**, 104.7 MB → **728.4 kB**, 35.8 MB → **1.3 MB**, with the folded final state byte-identical before and after for all three sessions.
 
 ## Changes in 1.14.0
 
@@ -538,10 +545,10 @@ Requires Node `>=24` and DSH `>=0.2.2-rc.1`. The installer rejects the current p
 plugin_manager({ action: "install_bundle", target: "github:eternalfight/dsh-deep-ptc-lead" })
 // Or from a local checkout or archive:
 plugin_manager({ action: "install_bundle", target: "C:\\path\\to\\dsh-deep-ptc-lead" })
-// Or target: "C:\\path\\to\\dsh-deep-ptc-lead-1.14.0.tgz"
+// Or target: "C:\\path\\to\\dsh-deep-ptc-lead-1.14.1.tgz"
 ```
 
-The repository locator installs what was actually pushed to `https://github.com/eternalfight/dsh-deep-ptc-lead`, tag `v1.14.0`; a local upgrade does not publish to GitHub or npm.
+The repository locator installs what was actually pushed to `https://github.com/eternalfight/dsh-deep-ptc-lead`, tag `v1.14.1`; a local upgrade does not publish to GitHub or npm.
 
 This fork is not on npm: the name `dsh-deep-ptc-mode` on npm belongs to upstream and already carries its own 2.6.5, and `dsh-deep-ptc-lead` has not been published yet. Use the repository locator, a local checkout or the `.tgz` from `npm pack` until a release is published under its own name.
 

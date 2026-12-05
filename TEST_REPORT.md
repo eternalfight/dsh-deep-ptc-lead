@@ -1,5 +1,17 @@
 # Deep PTC 测试报告 / Test report
 
+## 1.14.1 · 2026-12-05
+
+- Windows、Node 24：**611 项测试全部通过**（1.14.0 的 597 项 + 账本瘦身工具 14 项），`npm run check` 通过（version 1.14.1、verifiedUpstream 0.2.2-rc.1、officialTopLevelRows 23、personaWords 1924、environmentsChecked 10、peerPackages 2），`node scripts/build-client.mjs --check` 通过。
+- 新增 `test/slim-ledger.test.mjs` 14 项：骨架只换 `data` 并保留 `type`/`seq`/`time`/`ignorable`、旧账本名一并识别、改写后行数不变、无账本行的日志报 `skipped`、最后一条真实账本原样保留、`verifyRows` 能抓出 seq 漂移与非 header 首行、编解码逐字节往返、真实落盘后备份字节与原始一致、`--dry-run` 不写盘、存在 `session.lock` 时拒绝改写。
+- 实机（已备份）：`session-1058c651` 231.3 MB → **12.4 MB**（22323/22324 条换骨架、37900 条记录不变）、`session-31342c24` 104.7 MB → **728.4 kB**、`session-fddc6768` 35.8 MB → **1.3 MB**；三者改写前后折叠：行数相同、账本条数相同、`seqBad` 0、末态 JSON 逐字节相同。
+- 未在本机执行的：`scripts/check-parity.mjs`、`scripts/check-reachability.mjs`、`scripts/check-lead.mjs` 需要在 Linux / macOS 上带 `PTC_RUNTIME_MODULES` 运行，Windows 上跑不了。
+
+- Windows and Node 24: **all 611 tests pass** (597 from 1.14.0 plus 14 for the slim tool) and `npm run check` passes (version 1.14.1, verifiedUpstream 0.2.2-rc.1, officialTopLevelRows 23, personaWords 1924, environmentsChecked 10, peerPackages 2); `node scripts/build-client.mjs --check` passes.
+- The 14 new cases in `test/slim-ledger.test.mjs` cover: the skeleton changes only `data` while keeping `type`/`seq`/`time`/`ignorable`, the old ledger name is recognised, no row is dropped, a log without ledger rows reports `skipped`, the last real record survives, `verifyRows` catches seq drift and a non-header first row, encode/decode round-trips byte for byte, a real rewrite keeps a byte-identical backup, `--dry-run` writes nothing, and a `session.lock` refuses the rewrite.
+- On this machine, with backups kept: `session-1058c651` 231.3 MB → **12.4 MB** (22323 of 22324 records replaced, 37900 records unchanged), `session-31342c24` 104.7 MB → **728.4 kB**, `session-fddc6768` 35.8 MB → **1.3 MB**; folding each before and after gives the same record count, the same ledger count, no seq drift and a byte-identical final state.
+- Not run here: `scripts/check-parity.mjs`, `scripts/check-reachability.mjs` and `scripts/check-lead.mjs` need Linux / macOS with `PTC_RUNTIME_MODULES`.
+
 ## 1.14.0 · 2026-12-04
 
 - Windows、Node 24：**597 项测试全部通过**（1.13.0 的 595 项 + 账本写入 2 项），`npm run check` 通过（version 1.14.0、verifiedUpstream 0.2.2-rc.1、officialTopLevelRows 23、personaWords 1924、environmentsChecked 10、peerPackages 2），`node scripts/build-client.mjs --check` 通过。
