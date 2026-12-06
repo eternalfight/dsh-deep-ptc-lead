@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.15.1 — 2026-12-06
+
+**并发上限把"叫醒"也算进去了**，并且逃生门不能再靠机械重试拿到。
+
+- **为什么改**：上限只挂在 `spawn_teammate` / `subagent` / `subagent_fork` 上，可队友闲着时一句 `send_message` 就会让它重开一个 turn——那不是 spawn，守卫看不见。真实会话实测：10:01:18 两个 spawn 把并发顶到 `2/2`，10:02:47 / 10:02:48 两次叫醒闲置队友后变成 4，10:03:33 再 spawn 一个放行，**总共 5 个在跑**。
+- **改法一（计什么）**：`send_message` 发给**闲置**队友也占一个名额（到上限即拒绝，文案点名"叫醒 X 等于再开一个"）；发给正在跑的队友是催办，不占；发给名册里没有的人不是本会话队友，也不占。
+- **改法二（逃生门）**：原样重试必须**60 秒内**、且同一 owner **5 分钟一次**才算数，放行本身仍占名额。修前实测：10:01:18 被拒的那次 spawn，10:03:33 用逐字节相同的调用重发即放行——机械重试就能超编。
+- **改法三（文案）**：拒绝文案继续带 `{taken}/{max}`、在跑名单、"另有 N 个刚派出"，叫醒场景单独一句。
+- **测试**：新增 5 项（叫醒闲置占名额、催办不占、发给范围外的人不占、超窗重试不算逃生门、逃生门冷却），并把并发测试段重排去重；`node --test` **623 项全过**；`node scripts/check.mjs` exit 0（1.15.1 / officialTopLevelRows 23 / personaWords 1924）。
+- **文档**：`docs/GUARD-SPEC.md` 新增 §8（计什么 / 在途占位 / 逃生门窗口与冷却 / 文案 / 已知限制）。
+
+- **What changed**: waking an idle teammate now takes a concurrency slot, and the override can no longer be won by retrying mechanically.
+- **Why**: the cap only watched `spawn_teammate` / `subagent` / `subagent_fork`, but a `send_message` to an idle teammate opens a new turn — no spawn call anywhere for the guard to see. Measured: two spawns reached `2/2` at 10:01:18, two wakes took it to 4 at 10:02:47/10:02:48, and one more spawn was allowed at 10:03:33 for **five running teammates**.
+- **Counting**: a `send_message` to an **idle** teammate takes a slot (denied at the cap, and the denial names what the wake would add); steering a running teammate does not; a name outside the roster is not a teammate of this session and does not either.
+- **Escape hatch**: the byte-identical retry must arrive **within 60 seconds**, once per **five minutes** per owner, and it still holds a slot. Before this, a spawn denied at 10:01:18 passed when re-issued unchanged at 10:03:33.
+- **Tests**: five new cases plus a de-duplicated §8 block; `node --test` **623 pass**; `node scripts/check.mjs` exit 0.
+
 ## 1.15.0 — 2026-12-06
 
 **队友可以跑在另一个模型上**，Lead 自己的模型不受影响。

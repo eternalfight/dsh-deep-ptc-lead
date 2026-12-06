@@ -1,12 +1,18 @@
 # Deep PTC mode
 
-[中文](README.md) · MIT · **1.15.0**
+[中文](README.md) · MIT · **1.15.1**
 
 [Changelog](CHANGELOG.md) · [Test report](TEST_REPORT.md) · [Plugin workflows and verification](COMPATIBILITY.md)
 
 Deep PTC is a DeepSeek Harness agent mode with progress reports, clarifying questions, task-size planning, and interruptible background work. It builds on the installed official PTC preset with selectable shells, on-demand tools and skills, and a two-layer preset identity adapter for third-party plugins. Cards face both you and the model: you see a clear card, the model reads precise context with ids, sources and states; the task brief files the goals, constraints and acceptance criteria in your messages and, once you confirm, can take the raw messages out of the model's context. Interactive cards are uncapped, project cards and the task brief hold far more records, and acceptance is verified as the work proceeds, with every task you add mid-way bringing its own checks. Every skill this plugin and DSH can load is listed in settings with its own model-visibility switch. Alert sounds are adjustable and can use your own clipped audio. When you want to step away, turn on **deep sleep** in the side panel: the model asks every open question in one batch, and after you confirm the settings it works on its own until the objective is complete without interrupting you again.
 
 The panel sits beside the conversation and shows the environment, Deep sleep mode, Deep creative mode with the virtual DSH, subagents, jobs, output files, SSH connections and tool state. The panel width can be dragged. The capsule expands or collapses it; it sits below the composer by default and can move into the toolbar or be hidden. Deep PTC also has its own settings page. Visual effects are lightweight and start off when an appearance plugin is installed.
+
+## Changes in 1.15.1
+
+- **A wake is a teammate too.** The cap used to count only spawns, but a `send_message` to an idle teammate opens a new turn — no spawn call anywhere for the guard to see. A real conversation went from 2 busy to 5 exactly that way: two wakes, then one more spawn still allowed. Waking an idle teammate now takes a slot and is denied at the cap, with a denial that says what the wake would add; steering a running teammate still costs nothing.
+- **The override has to be taken right away.** An identical retry still passes once, but it must arrive within 60 seconds and only once per five minutes per session. Measured before the fix: a spawn denied at 10:01:18 passed when the byte-identical call was re-issued at 10:03:33.
+- **What the cap covers**: `spawn_teammate`, `subagent`, `subagent_fork`, and a `send_message` that wakes an idle teammate; 0 disables it.
 
 ## Changes in 1.15.0
 
@@ -552,10 +558,10 @@ Requires Node `>=24` and DSH `>=0.2.2-rc.1`. The installer rejects the current p
 plugin_manager({ action: "install_bundle", target: "github:eternalfight/dsh-deep-ptc-lead" })
 // Or from a local checkout or archive:
 plugin_manager({ action: "install_bundle", target: "C:\\path\\to\\dsh-deep-ptc-lead" })
-// Or target: "C:\\path\\to\\dsh-deep-ptc-lead-1.15.0.tgz"
+// Or target: "C:\\path\\to\\dsh-deep-ptc-lead-1.15.1.tgz"
 ```
 
-The repository locator installs what was actually pushed to `https://github.com/eternalfight/dsh-deep-ptc-lead`, tag `v1.15.0`; a local upgrade does not publish to GitHub or npm.
+The repository locator installs what was actually pushed to `https://github.com/eternalfight/dsh-deep-ptc-lead`, tag `v1.15.1`; a local upgrade does not publish to GitHub or npm.
 
 This fork is not on npm: the name `dsh-deep-ptc-mode` on npm belongs to upstream and already carries its own 2.6.5, and `dsh-deep-ptc-lead` has not been published yet. Use the repository locator, a local checkout or the `.tgz` from `npm pack` until a release is published under its own name.
 

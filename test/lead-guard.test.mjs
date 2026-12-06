@@ -299,46 +299,29 @@ test('concurrency: advise never denies but files the ⚠ alert', () => {
 test('concurrency: non-spawn tools and unknown roster are untouched', () => {
   const guard = concurrencyGuard(CAP2, busyMembers('running', 'running'));
   assert.equal(guard(execFor('write', WRITE)), undefined);
-  assert.equal(guard(execFor('send_message', COORD)), undefined);
+  assert.equal(guard(execFor('ops_bash', { command: 'ls' })), undefined);
   const blind = concurrencyGuard(CAP2, () => undefined);
   assert.equal(blind(execFor('spawn_teammate', SPAWN)), undefined, 'no live roster → never block blind');
   const throwing = concurrencyGuard(CAP2, () => { throw new Error('service down'); });
   assert.equal(throwing(execFor('spawn_teammate', SPAWN)), undefined, 'fault isolation: allow');
 });
 
-test('concurrency: cap unset defaults to 2; different spawns get independent escapes', () => {
+test('concurrency: cap unset defaults to 2; a different spawn still gets its own denial', () => {
   const guard = concurrencyGuard(CAP_UNSET, busyMembers('running', 'running'));
   const a = execFor('spawn_teammate', SPAWN);
   assert.match(guard(a) ?? '', /Deep PTC Lead/);
-  assert.equal(guard(a), undefined, 'escape for spawn A');
   const b = execFor('spawn_teammate', { ...SPAWN, name: 'mate-other' });
-  assert.match(guard(b) ?? '', /Deep PTC Lead/, 'spawn B still denied (independent key)');
-});
-
-// PTC mode: run_code is the transport every real tool call travels through, and
-// the host reserves it as presentation transport (`tools.restrict()` refuses to
-// name it). Denying it does not deny one write - it removes the session's whole
-// tool surface, which is what a real session hit (`Error: Deep PTC Lead：你已连续
-// 480 次…` returned for every run_code once the streak passed the threshold).
-test('the ptc transport is never the thing that gets denied', () => {
-  const agent = fakeAgent();
-  const seen = { state: ledgerState({ directWork: { count: 40, lastTool: 'write', overrides: 0, turn: 1, files: [] } }) };
-  const guard = delegationGuard(STRICT, () => seen.state, () => undefined, () => 'zh');
-  const exec = (name, args = {}) => ({ agent, name, arguments: args, turn: 1 });
-  // Far past the threshold, the transport still passes...
-  assert.equal(guard(exec('run_code', { code: 'await tools.write({})' })), undefined);
-  // ...while an actual production sub-call is still denied.
-  assert.match(guard(exec('write', { file_path: 'a.mjs' })), /Deep PTC Lead/);
+  assert.match(guard(b) ?? '', /Deep PTC Lead/, 'spawn B is judged on its own call');
 });
 
 // A real session issued six subagents inside one step (8 ms apart) under a cap of
 // three and the guard stayed silent: every call read a roster where none of the
 // new teammates had registered yet, so the count was zero each time. The cap
-// therefore has to remember the spawns it has already allowed, and release each
+// therefore has to remember the calls it has already allowed, and release each
 // booking once the roster grows by that much (or once it goes stale).
 test('concurrency: a burst inside one step still stops at the cap', () => {
   const guard = concurrencyGuard({ leadMode: 'strict', maxConcurrentTeammates: 3 }, () => [], () => 'zh');
-  const spawn = i => ({ agent: { id: 'lead-1' }, name: 'subagent', turn: 30, arguments: { description: `mate-${i}`, prompt: 'go' } });
+  const spawn = i => ({ agent: { id: 'lead-burst' }, name: 'subagent', turn: 30, arguments: { description: `mate-${i}`, prompt: 'go' } });
   const verdicts = [0, 1, 2, 3, 4, 5].map(i => guard(spawn(i)));
   assert.equal(verdicts.slice(0, 3).filter(v => v === undefined).length, 3, 'first three take the slots');
   assert.equal(verdicts.slice(3).filter(v => v !== undefined).length, 3, 'the rest are denied');
@@ -349,21 +332,19 @@ test('concurrency: a burst inside one step still stops at the cap', () => {
 test('concurrency: bookings are released when the roster catches up', () => {
   let roster = [];
   const guard = concurrencyGuard({ leadMode: 'strict', maxConcurrentTeammates: 2 }, () => roster, () => 'zh');
-  const spawn = i => ({ agent: { id: 'lead-2' }, name: 'subagent', turn: 5, arguments: { description: `mate-${i}`, prompt: 'go' } });
+  const spawn = i => ({ agent: { id: 'lead-catchup' }, name: 'subagent', turn: 5, arguments: { description: `mate-${i}`, prompt: 'go' } });
   assert.equal(guard(spawn(0)), undefined);
   assert.equal(guard(spawn(1)), undefined);
   assert.match(guard(spawn(2)) ?? '', /2\/2/, 'cap reached on bookings alone');
-  // Both teammates appear as running: the bookings are consumed, count unchanged.
   roster = [{ name: 'mate-0', status: 'running' }, { name: 'mate-1', status: 'running' }];
   assert.match(guard(spawn(3)) ?? '', /2\/2/, 'still at the cap, now from the live roster');
-  // One finishes and goes idle: a slot really frees up.
   roster = [{ name: 'mate-0', status: 'running' }, { name: 'mate-1', status: 'idle' }];
   assert.equal(guard(spawn(4)), undefined, 'one finished → the next spawn is allowed');
 });
 
 test('concurrency: a booking that never materialises goes stale', () => {
   const guard = concurrencyGuard({ leadMode: 'strict', maxConcurrentTeammates: 1 }, () => [], () => 'zh');
-  const spawn = i => ({ agent: { id: 'lead-3' }, name: 'subagent', turn: 9, arguments: { description: `mate-${i}`, prompt: 'go' } });
+  const spawn = i => ({ agent: { id: 'lead-stale' }, name: 'subagent', turn: 9, arguments: { description: `mate-${i}`, prompt: 'go' } });
   assert.equal(guard(spawn(0)), undefined);
   assert.match(guard(spawn(1)) ?? '', /1\/1/);
   const realNow = Date.now;
@@ -377,12 +358,64 @@ test('concurrency: a booking that never materialises goes stale', () => {
 
 test('concurrency: an override takes a slot too, so it cannot be used to bypass the cap', () => {
   const guard = concurrencyGuard({ leadMode: 'strict', maxConcurrentTeammates: 1 }, () => [], () => 'zh');
-  const exec = { agent: { id: 'lead-4' }, name: 'subagent', turn: 1, arguments: { description: 'x', prompt: 'go' } };
+  const exec = { agent: { id: 'lead-slot' }, name: 'subagent', turn: 1, arguments: { description: 'x', prompt: 'go' } };
   assert.equal(guard(exec), undefined, 'first spawn allowed');
   assert.match(guard(exec) ?? '', /1\/1/, 'identical retry denied once');
   assert.equal(guard(exec), undefined, 'the documented override passes');
   assert.match(guard(exec) ?? '', /1\/1/, 'but the next one is denied again: the override held a slot');
 });
+
+// Waking an idle teammate opens a new turn: it is a new concurrent teammate with
+// no spawn call anywhere. Observed bypass: two send_message wakes took a team from
+// 2 busy to 4 busy, and a spawn was then allowed on top for 5.
+test('concurrency: waking an idle teammate takes a slot too', () => {
+  const guard = concurrencyGuard(CAP2, busyMembers('running', 'running', 'idle'));
+  const wake = execFor('send_message', { agent: 'mate-2', message: 'go' });
+  const denial = guard(wake);
+  assert.match(denial ?? '', /Deep PTC Lead/);
+  assert.match(denial ?? '', /叫醒 mate-2/, 'the denial names what the wake would add');
+  assert.match(denial ?? '', /2\/2/);
+});
+
+test('concurrency: steering a teammate that is already running is never a wake', () => {
+  const guard = concurrencyGuard(CAP2, busyMembers('running', 'running'));
+  assert.equal(guard(execFor('send_message', { agent: 'mate-0', message: 'hurry' })), undefined);
+});
+
+test('concurrency: a send to someone outside the team is not a wake', () => {
+  const guard = concurrencyGuard(CAP2, busyMembers('running', 'running'));
+  assert.equal(guard(execFor('send_message', { agent: 'somebody-else', message: 'hi' })), undefined);
+  assert.equal(guard(execFor('send_message', {})), undefined, 'no recipient field at all');
+});
+
+test('concurrency: the override has to be taken right away, not minutes later', () => {
+  // The cap is held by a live roster here, not by a booking: a booking expires on
+  // its own after 45 s, which would refill the slot and hide the window under test.
+  const guard = concurrencyGuard({ leadMode: 'strict', maxConcurrentTeammates: 1 }, busyMembers('running'), () => 'zh');
+  const exec = { agent: { id: 'lead-late' }, name: 'subagent', turn: 2, arguments: { description: 'x', prompt: 'go' } };
+  assert.match(guard(exec) ?? '', /1\/1/, 'at the cap from the live roster');
+  const realNow = Date.now;
+  Date.now = () => realNow() + 120_000; // two minutes later: the human moment has passed
+  try {
+    assert.match(guard(exec) ?? '', /1\/1/, 'a late byte-identical retry is denied, not waved through');
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+test('concurrency: the override is good once, then it waits out its cooldown', () => {
+  const guard = concurrencyGuard({ leadMode: 'strict', maxConcurrentTeammates: 1 }, busyMembers('running'), () => 'zh');
+  const first = { agent: { id: 'lead-cool' }, name: 'subagent', turn: 3, arguments: { description: 'a', prompt: 'go' } };
+  assert.match(guard(first) ?? '', /1\/1/, 'at the cap: denied');
+  assert.equal(guard(first), undefined, 'the documented override passes within the window');
+  const second = { agent: { id: 'lead-cool' }, name: 'subagent', turn: 3, arguments: { description: 'b', prompt: 'go' } };
+  assert.match(guard(second) ?? '', /1\/1/, 'cooldown: no second override inside five minutes');
+});
+
+
+
+
+
 
 // ---- §4/§5 the personal todo list is not a task board -------------------------------
 

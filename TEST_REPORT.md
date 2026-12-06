@@ -1,5 +1,18 @@
 # Deep PTC 测试报告 / Test report
 
+## 1.15.1 · 2026-12-06
+
+- Windows、Node 24：**623 项测试全部通过**（1.15.0 的 619 项 + 并发口径 5 项 - 重复段 1 项净增），`npm run check` 通过（version 1.15.1、verifiedUpstream 0.2.2-rc.1、officialTopLevelRows 23、personaWords 1924、environmentsChecked 10、peerPackages 2），`node scripts/build-client.mjs --check` 通过。
+- 新增 5 项并发断言：叫醒闲置队友占名额且拒绝文案点名「叫醒 X」；催办正在跑的队友不占；发给名册外的人不占（含完全没写给谁）；**超过 60 秒的逐字节重试不再算逃生门**；逃生门用过之后 5 分钟内第二次超编被拒。
+- 顺带修掉一处测试自伤：并发测试段曾被脚本重复插入（同一标题出现 5 次、其中 2 份仍是旧的"仅 booking 计数"写法），已按标题去重并重写整段；`node --test` 从 629 项回到 623 项、全绿。
+- 真实会话取证（`session-1058c651`）：10:01:18 两个 spawn 达 `2/2` → 10:02:47/10:02:48 两次 `send_message` 叫醒闲置队友 → 并发 4 → 10:03:33 同参 spawn 放行 → **5**。修复后这三种路径分别被"名额""催办不算"与"60 秒窗口"覆盖。
+- 未在本机执行的：`scripts/check-parity.mjs`、`scripts/check-reachability.mjs`、`scripts/check-lead.mjs` 需要 Linux / macOS 上的 `PTC_RUNTIME_MODULES`。
+
+- Windows and Node 24: **all 623 tests pass** (619 from 1.15.0 plus 5 concurrency cases, net of folding one duplicated block) and `npm run check` passes (version 1.15.1, verifiedUpstream 0.2.2-rc.1, officialTopLevelRows 23, personaWords 1924, environmentsChecked 10, peerPackages 2); `node scripts/build-client.mjs --check` passes.
+- The 5 new cases pin: waking an idle teammate takes a slot and the denial names the wake; steering a running teammate does not; a name outside the roster does not (including a call that names nobody); a byte-identical retry **after 60 seconds** is no longer an override; and a second over-cap attempt within five minutes of using the override is denied.
+- Also repaired: the concurrency block had been inserted repeatedly by a patch script (one title five times, two of them the older booking-only variant); it is now de-duplicated and rewritten, and `node --test` goes from 629 back to 623, all green.
+- Evidence from a real session (`session-1058c651`): two spawns reached `2/2` at 10:01:18, two `send_message` wakes at 10:02:47/10:02:48 took it to 4, and the same-argument spawn passed at 10:03:33 for **five**. The fix covers those three paths with slots, the steering exemption and the 60-second window.
+
 ## 1.15.0 · 2026-12-06
 
 - Windows、Node 24：**619 项测试全部通过**（1.14.1 的 611 项 + 队友模型 6 项 + 设置页 2 项），`npm run check` 通过（version 1.15.0、verifiedUpstream 0.2.2-rc.1、officialTopLevelRows 23、personaWords 1924、environmentsChecked 10、peerPackages 2），`node scripts/build-client.mjs --check` 通过。

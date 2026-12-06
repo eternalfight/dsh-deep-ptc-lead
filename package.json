@@ -1,6 +1,6 @@
 {
   "name": "dsh-deep-ptc-lead",
-  "version": "1.15.0",
+  "version": "1.15.1",
   "description": "Lead mode for Deep PTC on DeepSeek Harness: a Team Lead that keeps its role across context compaction, dispatches instead of doing the work, watches background jobs, and caps how many teammates work at once.",
   "type": "module",
   "keywords": [

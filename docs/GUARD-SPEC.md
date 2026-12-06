@@ -62,5 +62,39 @@ owner 是自己的 in_progress 任务 → 直接放行（仍计直写）。
 - guard 内部任何异常 → 记日志、放行该次（同 reachabilityGuard 的降级哲学），连续 5 异常自我停用并在 ledger 头标注。
 - leadMode=off：delegationGuard 不挂载；防假完成 §4 仍挂载（goal 完整性与模式无关），可用独立键 falseCompletionGuard 关掉。
 
+
 ## 7. 测试判定表（test/lead-guard.test.mjs）
 行=场景（连击前/后/被拒重试/overrides 满/scopes 冲突/advise 模式同名场景/off 模式/update_goal 三态/next-action 优先级 1-4 各一/路径大小写与盘符归一），列=期望（allow|deny|⚠标记|计数变化）。假 ledger+假 teamsOf 驱动，风格照 test/reachability.test.mjs。
+
+## 8. 队友并发上限（concurrencyGuard，maxConcurrentTeammates，0=不限）
+
+签名：`concurrencyGuard(config, membersOf = () => undefined, langOf = () => 'zh', alertOf = () => {}) => (exec) => denialReason | undefined`
+- `membersOf(exec.agent)` → `[{name, status, id}]`（liveRoster）；返回非数组即"名册不可用"→ **一律放行**，绝不盲拦。
+- 只统计 `status ∈ {running, provisioning}`：宿主 `AgentStatus` 只有 idle|running，provisioning 来自 TeamMemberPhase，但它已占名额。
+
+### 8.1 计什么（2026-12-06 两次实测修正）
+| 行为 | 是否占名额 | 理由 |
+|---|---|---|
+| `spawn_teammate` / `subagent` / `subagent_fork` | 占 | 开始一个新的并发队友 |
+| `send_message` 给**闲置**队友 | **占** | 叫醒 = 开一个新的 turn，也是一个并发队友，而调用方根本没有 spawn |
+| `send_message` 给**正在跑**的队友 | 不占 | 那是催办/纠偏，不开新并发 |
+| `send_message` 给名册里没有的人 | 不占 | 不是本会话队友，发送本身会失败；不臆造名额 |
+
+实测绕过（修前）：10:01:18 两个 spawn 被拒在 `2/2`；10:02:47 / 10:02:48 两次 `send_message` 叫醒闲置的 mapb4、audiox2，并发从 2 顶到 4；10:03:33 再 spawn 一个放行 → **5**。只挂 spawn 的口径永远数不到这一层。
+
+### 8.2 在途占位（booked）
+一步内连发多个 spawn 时，每次调用读到的名册都还没有新队友（实测 8 毫秒内 6 个 `subagent`，上限 3，**零拒绝**）。允许一个就 `pending + 1`，名册长上来即核销；45 秒未兑现自动作废（防止宿主拒了那次 spawn 后名额永久泄漏）。
+
+### 8.3 逃生门（strict 才需）
+拒绝后**原样重试**可放行一次，但必须同时满足：
+- 与上次被拒调用逐字节相同（同 agent / 同 turn / 同工具 / 同参数）；
+- **60 秒内**（`OVERRIDE_WINDOW_MS`）——放过一次隔两分钟的重发就是绕过，实测发生过；
+- 同一 owner **5 分钟冷却**（`OVERRIDE_COOLDOWN_MS`）；
+- 未用过（`used`），且放行本身占一个名额，不能叠。
+
+### 8.4 文案
+拒绝文案带 `{taken}/{max}`，并分别列出在跑名单与"另有 N 个刚派出"；叫醒场景单独一句（"叫醒 X 等于再开一个"）。advise 只往 alerts 里推一行 ⚠，永不拒绝。
+
+### 8.5 接不上的地方（已知限制）
+- `spawn_teammate` 属于 `dsh-tool-agent-team`，其 Config 为空、无模型/并发入口；真正生效的是 `subagent` / `subagent_fork`。
+- 队友自己再开子代理（深度 > 1）不经过 lead 的守卫；`maxDepth` 由宿主工具配置约束。
