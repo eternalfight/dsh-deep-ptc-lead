@@ -157,3 +157,12 @@ installLeadCompaction() → undefined               // RESERVED no-op：compacti
 - **为什么不需要 allowlist**：宿主 `requestedAgentOptions`（`@deepseek-ai/dsh-tool-subagent`）在调用方 `hasDelegationModelRequest(request)` 为假时直接返回 configured `agentOptions`，**不经过 `assertAllowedModelSelection`**；只有当调用本身指名 route 时才校验 `subagent/model-selection-policy`。所以插件层配置默认值不会被会话白名单挡下，用户也不必去开宿主那个 `subagentModelSelection` 设置。
 - **刻意不覆盖的两处**：①`subagent_fork` —— `inheritsParentContext: true`，换模型会让父会话那段 KV 缓存作废；②`spawn_teammate`（Team 模式）—— 所属 `dsh-tool-agent-team` 的 `Config` 是空对象，没有任何模型参数入口，插件层无注入点。
 - **测试**：`test/teammate-model.test.mjs` 6 项（成对校验、落点只在 spawn、重复派生以后者覆盖、无路由原样发布、safe 模式仍生效、缺行报错）+ `test/panel-ui.test.mjs` 2 项（行级写入路径、清空写空串回到跟随）。
+
+### 10.1 面板控件（1.16.0 起是两级下拉框）
+- **数据来源**：宿主的模型目录 RPC `remote.session.modelCatalog()`（客户端插件命名空间 `remote.session`，与输入框上方的模型选择器同源），返回 `{ok, value: {groups: [{id, name, models: [{id, name, badge?, reasoning?: {defaultEffort?, efforts: [{id, name}]}}]}]}}`。本插件通过 `ctx.inject(['remote', 'remote.session'], child => { REMOTE_SESSION.current = child; })` 拿到它（`src/client/index.js`），**不新增宿主依赖、不复用宿主的 ModelDirectory 实例**（那要 `remote.session` 的 sessionId 绑定与配额门，面板在设置页没有会话）。
+- **懒加载与缓存**：`loadModelCatalog()` 只在设置页挂载时发一次请求，成功后在页面生命周期内复用同一份 `groups`（模块级 `MODEL_CATALOG`），失败或宿主没有该 RPC 时返回 `undefined`，控件退回原来的两个文本框——降级路径必须保留，因为不是每个宿主版本都提供这个 RPC。
+- **选项值是扁平下标**：`modelRoutes(groups)` 把目录摊平成 `[{provider, model, providerName, modelName, entry}]`，`<option value>` 是这个数组的下标，渲染时用 `optgroup` 按 provider 分组。**不要用 `provider/model` 拼接字符串当 value**——id 里可能出现分隔符，且同一个下标在每次渲染时都能稳定对应同一条路由。
+- **两级联动**：思考强度下拉的选项来自所选模型自己的 `entry.reasoning.efforts`。模型没声明 effort 时该下拉禁用并显示「该模型没有思考强度」；换模型时旧的 effort 只有在**新模型也列出同一级 id** 时才保留，否则清空交回模型默认。
+- **一次落盘**：`saveRoute(provider, model, effort)` 一次 `form.mutate` 写三条（`teammateProvider` / `teammateModel` / `teammateReasoningEffort`），因为半条路由会让下一个 spawn 落在没有模型的 provider 上。模型本身未保存时界面上只有一个保存按钮（它把强度草稿一起带上），避免出现「先存模型再存强度」的两步陷阱。
+- **旧路由可见**：保存过但当前目录没列出的路由，单独放进 `leadTeamStoredGroup` 的 `optgroup`（值 `routes.length - 1`），保证控制显示的就是当前生效的值，而不是显示成「跟随 Lead」。
+- **测试**：`test/panel-ui.test.mjs` 用 `fixture({ routeCatalog })` 注入 `remote.session.modelCatalog()`，断言选项按 provider 分组、无 effort 的模型禁用强度框、一次保存写三条、旧路由出现在保留分组并被选中。

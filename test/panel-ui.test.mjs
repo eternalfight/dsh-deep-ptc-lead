@@ -26,7 +26,7 @@ function fakeDocument() {
 }
 
 function fixture({ snapshot, mutate = async () => true, outcome = { ok: true, value: { commandId: 'c', result: { kind: 'success' } } },
-  storage = new Map(), browser = {}, activeEffects = false, jobsService, localeId, sidebar, betterSidebar } = {}) {
+  storage = new Map(), browser = {}, activeEffects = false, jobsService, localeId, sidebar, betterSidebar, routeCatalog } = {}) {
   let plugin;
   const document = browser.document ?? fakeDocument();
   const slots = new Map();
@@ -75,7 +75,8 @@ function fixture({ snapshot, mutate = async () => true, outcome = { ok: true, va
     },
     get: name => name === 'jobs' ? jobsService : name === 'sidebarRight' ? sidebar : undefined,
     configForms: { get: () => form, whileServed: (_, callback) => callback() },
-    remote: { commands: { async execute(...args) { calls.push(args); return outcome; } } },
+    remote: { commands: { async execute(...args) { calls.push(args); return outcome; } },
+      session: routeCatalog === undefined ? undefined : { async modelCatalog() { return { ok: true, value: { groups: routeCatalog } }; } } },
     sidebarRightTabs: { register(definition) { tabTypes.push(definition); return () => {}; } },
     slots: { inject: (name, callback) => callback(),
       register: (slot, render) => { slots.set(`${slot.name}#${slot.id ?? slot.key}`, { slot, render }); return () => {}; } },
@@ -664,6 +665,84 @@ test('the teammate model is a row-level field that saves on the row, not under l
   } finally { await act(async () => view.unmount()); }
 });
 
+const routeCatalog = [
+  { id: 'basalt', name: 'Basalt', models: [
+    { id: 'Qwen3-Max', name: 'Qwen3 Max', reasoning: { efforts: [{ id: 'low', name: 'Low' }, { id: 'high', name: 'High' }] } },
+    { id: 'Plain-1', name: 'Plain 1' },
+  ] },
+  { id: 'workbuddy', name: 'WorkBuddy', models: [
+    { id: 'glm-5', name: 'GLM 5', reasoning: { efforts: [{ id: 'none', name: 'None' }, { id: 'max', name: 'Max' }] } },
+  ] },
+];
+
+test('with a live catalog the teammate route is two dropdowns, and one save writes the whole route', async () => {
+  const f = fixture({ snapshot: windows(), routeCatalog });
+  const page = f.slots.get('settings.section#deep-ptc');
+  let view;
+  await act(async () => { view = Renderer.create(React.createElement(page.render, {})); });
+  try {
+    const route = view.root.findAllByProps({ 'aria-label': 'leadTeamModelName' });
+    assert.equal(route.length, 1, 'the route is one control here');
+    assert.equal(route[0].type, 'select', 'a catalog turns the route into a dropdown');
+    assert.equal(route[0].props.value, '', 'an empty route means follow the Lead');
+    const options = route[0].findAllByType('option').map(node => node.props.children);
+    assert.deepEqual(options, ['leadTeamFollowOption', 'Qwen3 Max', 'Plain 1', 'GLM 5'], 'every catalog model is offered under its provider');
+    const groups = route[0].findAllByType('optgroup').map(node => node.props.label);
+    assert.deepEqual(groups, ['Basalt', 'WorkBuddy'], 'models stay grouped by provider');
+    const effort = view.root.findAllByProps({ 'aria-label': 'leadTeamEffort' });
+    assert.equal(effort.length, 1, 'the effort is its own control');
+    assert.equal(effort[0].props.disabled, true, 'with no model picked there is no effort to pick');
+    // Pick the second model (plain, no reasoning levels) and check the effort stays unavailable.
+    await act(async () => route[0].props.onChange({ target: { value: '1' } }));
+    const effortAfter = view.root.findAllByProps({ 'aria-label': 'leadTeamEffort' })[0];
+    assert.equal(effortAfter.props.disabled, true, 'a model without efforts cannot take one');
+    const save = () => view.root.findAllByType('button').filter(node => node.props.onClick && node.props.children === 'save');
+    assert.equal(save().length, 1, 'one dirty row offers exactly one save');
+    await act(async () => save()[0].props.onClick());
+    assert.deepEqual(plain(f.writes.at(-1)), { ops: [
+      { op: 'set', path: ['teammateProvider'], value: 'basalt' },
+      { op: 'set', path: ['teammateModel'], value: 'Plain-1' },
+      { op: 'set', path: ['teammateReasoningEffort'], value: '' },
+    ], revision: 7 }, 'the whole route lands in one mutation');
+  } finally { await act(async () => view.unmount()); }
+});
+
+test('picking a model and an effort before saving keeps the effort', async () => {
+  const f = fixture({ snapshot: windows(), routeCatalog });
+  const page = f.slots.get('settings.section#deep-ptc');
+  let view;
+  await act(async () => { view = Renderer.create(React.createElement(page.render, {})); });
+  try {
+    const route = () => view.root.findAllByProps({ 'aria-label': 'leadTeamModelName' })[0];
+    await act(async () => route().props.onChange({ target: { value: '2' } }));
+    const effort = () => view.root.findAllByProps({ 'aria-label': 'leadTeamEffort' })[0];
+    assert.equal(effort().props.disabled, false, 'GLM 5 lists effort levels');
+    await act(async () => effort().props.onChange({ target: { value: 'max' } }));
+    const save = view.root.findAllByType('button').filter(node => node.props.onClick && node.props.children === 'save');
+    assert.equal(save.length, 1, 'a dirty route is one save, not two');
+    await act(async () => save[0].props.onClick());
+    assert.deepEqual(plain(f.writes.at(-1)), { ops: [
+      { op: 'set', path: ['teammateProvider'], value: 'workbuddy' },
+      { op: 'set', path: ['teammateModel'], value: 'glm-5' },
+      { op: 'set', path: ['teammateReasoningEffort'], value: 'max' },
+    ], revision: 7 }, 'the effort picked in the same edit is saved with the route');
+  } finally { await act(async () => view.unmount()); }
+});
+
+test('a route saved earlier still shows up when the catalog no longer lists it', async () => {
+  const f = fixture({ snapshot: windows({ teammateProvider: 'retired', teammateModel: 'old-model' }), routeCatalog });
+  const page = f.slots.get('settings.section#deep-ptc');
+  let view;
+  await act(async () => { view = Renderer.create(React.createElement(page.render, {})); });
+  try {
+    const route = view.root.findAllByProps({ 'aria-label': 'leadTeamModelName' })[0];
+    const groups = route.findAllByType('optgroup').map(node => node.props.label);
+    assert.deepEqual(groups, ['Basalt', 'WorkBuddy', 'leadTeamStoredGroup'], 'the saved route gets its own group');
+    const stored = route.findAllByType('option').find(node => node.props.children === 'retired / old-model');
+    assert.ok(stored, 'the saved route is still selectable');
+    assert.equal(route.props.value, stored.props.value, 'and it is what the control shows');
+  } finally { await act(async () => view.unmount()); }
+});
 test('clearing the teammate model writes an empty string, which returns to the Lead', async () => {
   const f = fixture({ snapshot: windows({ teammateProvider: 'basalt', teammateModel: 'Qwen3-Max' }) });
   const page = f.slots.get('settings.section#deep-ptc');

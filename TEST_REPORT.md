@@ -1,5 +1,16 @@
 # Deep PTC 测试报告 / Test report
 
+## 1.16.0 · 2026-12-06
+
+- Windows、Node 24：**626 项测试全部通过**（1.15.1 的 623 项 + 队友模型下拉框 3 项），`npm run check` 通过（version 1.16.0、verifiedUpstream 0.2.2-rc.1、officialTopLevelRows 23、personaWords 1924、environmentsChecked 10、peerPackages 2），`node scripts/build-client.mjs --check` 通过。
+- 新增 3 项设置页断言：①给 fixture 注入 `remote.session.modelCatalog()` 后，「队友模型」变成 `<select>`，选项按提供方分成 `optgroup`，第一项是「跟随 Lead」；选一个没有 `reasoning.efforts` 的模型时思考强度下拉被禁用。②先选模型再选强度，保存时一次写三条（`teammateProvider` / `teammateModel` / `teammateReasoningEffort`），且界面上只有一个保存按钮。③保存过但目录未列出的路由出现在「已保存（当前目录未列出）」分组，并且是控件当前显示的值。
+- 目录不可用时（fixture 不注入 `routeCatalog`）原有的两个文本框用例仍然通过，说明降级路径没被破坏；`<form>` 数量断言仍是 1。
+- 未在本机执行的：`scripts/check-parity.mjs`、`scripts/check-reachability.mjs`、`scripts/check-lead.mjs` 需要 Linux / macOS 上的 `PTC_RUNTIME_MODULES`。
+
+- Windows and Node 24: **all 626 tests pass** (623 from 1.15.1 plus 3 for the teammate-model dropdowns) and `npm run check` passes (version 1.16.0, verifiedUpstream 0.2.2-rc.1, officialTopLevelRows 23, personaWords 1924, environmentsChecked 10, peerPackages 2); `node scripts/build-client.mjs --check` passes.
+- The 3 new settings-page cases pin: with `remote.session.modelCatalog()` injected the teammate route is a `<select>`, its options are grouped by provider into `optgroup`s with "follow the Lead" first, and a model that declares no `reasoning.efforts` leaves the effort control disabled; picking a model and then an effort saves all three values in one mutation with exactly one save button on screen; and a route saved earlier but absent from the catalog appears under "Saved (not in the current catalog)" and is what the control shows.
+- With no catalog available (fixture without `routeCatalog`) the two original text-box cases still pass, so the fallback path is intact, and the page still holds exactly one `<form>`.
+- Not run here: `scripts/check-parity.mjs`, `scripts/check-reachability.mjs` and `scripts/check-lead.mjs` need Linux / macOS with `PTC_RUNTIME_MODULES`.
 ## 1.15.1 · 2026-12-06
 
 - Windows、Node 24：**623 项测试全部通过**（1.15.0 的 619 项 + 并发口径 5 项 - 重复段 1 项净增），`npm run check` 通过（version 1.15.1、verifiedUpstream 0.2.2-rc.1、officialTopLevelRows 23、personaWords 1924、environmentsChecked 10、peerPackages 2），`node scripts/build-client.mjs --check` 通过。

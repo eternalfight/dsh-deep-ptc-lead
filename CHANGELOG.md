@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.16.0 — 2026-12-06
+
+**队友模型换成宿主同款两级下拉框**：先选模型，再选思考强度。
+
+- **为什么改**：1.15.0 给的是两个自由文本框，要自己敲 provider 和 model id——敲错一个字母，派出去的队友就在一个不存在的路由上起来，报错还落在子代理里，不容易看见。
+- **数据从哪来**：面板直接向宿主要同一份模型目录（`remote.session.modelCatalog()`，与输入框上方的模型选择器同源），所以列出的就是这台机器上真能用的模型，按提供方分组。这个调用是懒加载的：打开「深度 PTC」设置页才发一次，成功后整个页面生命周期复用；失败或宿主没有这个 RPC 时退回原来的两个文本框，功能不丢。
+- **两级选择**：模型和思考强度各一个下拉框。思考强度按所选模型自己的 `reasoning.efforts` 列，没声明的不显示（禁用并说明「该模型没有思考强度」），换模型时旧强度只在新模型也列同一级时才保留。
+- **一次落盘**：选模型和选强度会有两个草稿，但保存时**一起写三条**（provider / model / reasoningEffort）。只写半条路由会让下一个 spawn 落在一个没有模型的 provider 上。因此模型未保存时只有一个保存按钮，它把强度一并带上。
+- **旧配置不会丢**：保存过但当前目录没列出的路由，单独放进「已保存（当前目录未列出）」分组，仍可查看与修改。
+- **测试**：新增 3 项设置页断言（目录存在时两个下拉框、选项按提供方分组、无强度的模型禁用强度框；先选模型再选强度后一次保存三条；旧路由出现在保留分组且被选中），`node --test` **626 项全过**；`node scripts/check.mjs` exit 0。
+
+- **What changed**: the teammate route is now the same two-step the composer uses — pick a model, then a reasoning effort.
+- **Where the list comes from**: the panel asks the host for the same model catalog the composer shows (`remote.session.modelCatalog()`), so it lists the routes that can actually run on this machine, grouped by provider. The call is lazy (one request when the Deep PTC settings page mounts, reused for the life of the page); without it the two text boxes stay, so nothing is lost on a host that does not serve that RPC.
+- **Two steps**: one dropdown for the model and one for the reasoning effort. The effort list is that model's own `reasoning.efforts`, and a model that declares none disables the control with an explanation; switching models keeps the old effort only when the new model lists the same level.
+- **One write**: choosing a model and an effort produces two drafts but saves all three values (provider / model / reasoningEffort) in a single mutation, because a half-written route would make the next spawn run on a provider with no model. While the model itself is unsaved there is exactly one save button, and it carries the effort with it.
+- **Nothing is lost**: a route saved earlier that the current catalog no longer lists gets its own "Saved (not in the current catalog)" group and stays selectable.
+- **Tests**: 3 new settings-page cases (two dropdowns when a catalog exists, options grouped by provider, a model without efforts disabling the effort control; picking a model and an effort saves all three at once; an older route appears in the reserved group and is what the control shows), `node --test` **626 pass**, `node scripts/check.mjs` exit 0.
 ## 1.15.1 — 2026-12-06
 
 **并发上限把"叫醒"也算进去了**，并且逃生门不能再靠机械重试拿到。
