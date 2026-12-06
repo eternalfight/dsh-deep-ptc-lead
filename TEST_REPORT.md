@@ -1,5 +1,19 @@
 # Deep PTC 测试报告 / Test report
 
+## 1.15.0 · 2026-12-06
+
+- Windows、Node 24：**619 项测试全部通过**（1.14.1 的 611 项 + 队友模型 6 项 + 设置页 2 项），`npm run check` 通过（version 1.15.0、verifiedUpstream 0.2.2-rc.1、officialTopLevelRows 23、personaWords 1924、environmentsChecked 10、peerPackages 2），`node scripts/build-client.mjs --check` 通过。
+- 新增 `test/teammate-model.test.mjs` 6 项：只有 provider 或只有 model 时按「跟随 Lead」处理（不发布半条路由）、完整路由落到官方 `tool-subagent` 行的 `agentOptions` 且 `subagent_fork` 与模板都不被改动、重复派生以后者覆盖前者而不是合并、无路由时该行保持官方声明原样、safe 模式下路由依然生效、缺子代理行时报 `no subagent row` 而不造行。
+- 新增的 2 项设置页断言钉住**行级路径**：面板「队友模型」写的是 `['teammateProvider']` / `['teammateModel']`，不是 `['lead', …]`；清空输入会写空字符串（回到跟随 Lead），且这些输入框是 `div` 不构成第二个 `<form>`。
+- 实测派生（本机）：无路由时 `tool-subagent.config.agentOptions` 为 `undefined`；配置 `basalt / Qwen3-Max / high` 后为 `{"provider":"basalt","model":"Qwen3-Max","reasoningEffort":"high"}`，同一行的 `provider: "spawn"`、`toolName: "subagent"`、`modelSelection: true` 原样保留，`tool-subagent-fork` 的 `agentOptions` 仍为 `undefined`。
+- 未在本机执行的：`scripts/check-parity.mjs`、`scripts/check-reachability.mjs`、`scripts/check-lead.mjs` 需要在 Linux / macOS 上带 `PTC_RUNTIME_MODULES` 运行。
+
+- Windows and Node 24: **all 619 tests pass** (611 from 1.14.1 plus 6 for the teammate route and 2 settings-page assertions) and `npm run check` passes (version 1.15.0, verifiedUpstream 0.2.2-rc.1, officialTopLevelRows 23, personaWords 1924, environmentsChecked 10, peerPackages 2); `node scripts/build-client.mjs --check` passes.
+- The 6 new cases in `test/teammate-model.test.mjs` pin: a provider without a model (or the reverse) counts as following the Lead so no half route is published, a complete route lands in the official `tool-subagent` row's `agentOptions` while `subagent_fork` and the bundled template stay untouched, a second derivation replaces the earlier route instead of merging into it, no route leaves the row exactly as the Harness declared it, the route survives safe mode, and a preset without the subagent row reports `no subagent row` instead of fabricating one.
+- The 2 new settings-page assertions pin the **row-level** path: the panel writes `['teammateProvider']` / `['teammateModel']`, not `['lead', …]`; clearing a box writes an empty string (back to following the Lead); and the inputs are `div`s, so the page still holds exactly one `<form>`.
+- Measured derivation on this machine: with no route `tool-subagent.config.agentOptions` is `undefined`; configured as `basalt / Qwen3-Max / high` it becomes `{"provider":"basalt","model":"Qwen3-Max","reasoningEffort":"high"}`, the same row's `provider: "spawn"`, `toolName: "subagent"` and `modelSelection: true` survive, and `tool-subagent-fork`'s `agentOptions` remains `undefined`.
+- Not run here: `scripts/check-parity.mjs`, `scripts/check-reachability.mjs` and `scripts/check-lead.mjs` need Linux / macOS with `PTC_RUNTIME_MODULES`.
+
 ## 1.14.1 · 2026-12-05
 
 - Windows、Node 24：**611 项测试全部通过**（1.14.0 的 597 项 + 账本瘦身工具 14 项），`npm run check` 通过（version 1.14.1、verifiedUpstream 0.2.2-rc.1、officialTopLevelRows 23、personaWords 1924、environmentsChecked 10、peerPackages 2），`node scripts/build-client.mjs --check` 通过。

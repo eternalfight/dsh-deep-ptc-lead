@@ -1,12 +1,19 @@
 # Deep PTC mode
 
-[中文](README.md) · MIT · **1.14.1**
+[中文](README.md) · MIT · **1.15.0**
 
 [Changelog](CHANGELOG.md) · [Test report](TEST_REPORT.md) · [Plugin workflows and verification](COMPATIBILITY.md)
 
 Deep PTC is a DeepSeek Harness agent mode with progress reports, clarifying questions, task-size planning, and interruptible background work. It builds on the installed official PTC preset with selectable shells, on-demand tools and skills, and a two-layer preset identity adapter for third-party plugins. Cards face both you and the model: you see a clear card, the model reads precise context with ids, sources and states; the task brief files the goals, constraints and acceptance criteria in your messages and, once you confirm, can take the raw messages out of the model's context. Interactive cards are uncapped, project cards and the task brief hold far more records, and acceptance is verified as the work proceeds, with every task you add mid-way bringing its own checks. Every skill this plugin and DSH can load is listed in settings with its own model-visibility switch. Alert sounds are adjustable and can use your own clipped audio. When you want to step away, turn on **deep sleep** in the side panel: the model asks every open question in one batch, and after you confirm the settings it works on its own until the objective is complete without interrupting you again.
 
 The panel sits beside the conversation and shows the environment, Deep sleep mode, Deep creative mode with the virtual DSH, subagents, jobs, output files, SSH connections and tool state. The panel width can be dragged. The capsule expands or collapses it; it sits below the composer by default and can move into the toolbar or be hidden. Deep PTC also has its own settings page. Visual effects are lightweight and start off when an appearance plugin is installed.
+
+## Changes in 1.15.0
+
+- **Teammates can run a different model — or not.** A dispatched teammate used to be stuck on the Lead's model. Fill in a provider and model under "Teammate model" in the side panel and every teammate you dispatch afterwards runs that route; leave it empty and they follow the Lead.
+- **Only the subagent row changes.** The route lives in the official `tool-subagent` row's `agentOptions`, which the host uses as the default whenever the caller names no route, so no allowlist has to be maintained elsewhere; `subagent_fork` is deliberately left alone — it inherits the parent's context, and routing it elsewhere throws that cache away.
+- **Fill it in once.** The setting lives in the settings row and applies to new conversations, so dispatching never needs a per-call argument; the Lead's own model stays whatever the conversation's `/model` says, and the two do not interfere.
+- **Failures are visible**: a preset without a subagent row does not get a fabricated one — the derivation report says `no subagent row`.
 
 ## Changes in 1.14.1
 
@@ -545,10 +552,10 @@ Requires Node `>=24` and DSH `>=0.2.2-rc.1`. The installer rejects the current p
 plugin_manager({ action: "install_bundle", target: "github:eternalfight/dsh-deep-ptc-lead" })
 // Or from a local checkout or archive:
 plugin_manager({ action: "install_bundle", target: "C:\\path\\to\\dsh-deep-ptc-lead" })
-// Or target: "C:\\path\\to\\dsh-deep-ptc-lead-1.14.1.tgz"
+// Or target: "C:\\path\\to\\dsh-deep-ptc-lead-1.15.0.tgz"
 ```
 
-The repository locator installs what was actually pushed to `https://github.com/eternalfight/dsh-deep-ptc-lead`, tag `v1.14.1`; a local upgrade does not publish to GitHub or npm.
+The repository locator installs what was actually pushed to `https://github.com/eternalfight/dsh-deep-ptc-lead`, tag `v1.15.0`; a local upgrade does not publish to GitHub or npm.
 
 This fork is not on npm: the name `dsh-deep-ptc-mode` on npm belongs to upstream and already carries its own 2.6.5, and `dsh-deep-ptc-lead` has not been published yet. Use the repository locator, a local checkout or the `.tgz` from `npm pack` until a release is published under its own name.
 

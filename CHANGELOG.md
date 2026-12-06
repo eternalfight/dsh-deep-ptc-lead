@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.15.0 — 2026-12-06
+
+**队友可以跑在另一个模型上**，Lead 自己的模型不受影响。
+
+- **为什么要加**：以前 `subagent` 派出去的子代理只能跟着 Lead 的模型走。想用小模型跑杂活、用大模型守关键判断时，只能整个会话一起换。
+- **改法**：新增三项设置 `teammateProvider` / `teammateModel` / `teammateReasoningEffort`（默认空 = 跟随 Lead）。派生预设时把完整路由合并进官方 `tool-subagent` 行的 `agentOptions`；宿主 `requestedAgentOptions` 在调用方没有指名路由时直接返回这份配置默认值，**不查会话白名单**，所以不需要用户另外去维护 `allowedModels`。
+- **为什么不碰 fork**：`subagent_fork` 继承父会话上下文（`inheritsParentContext: true`），换模型会让父会话那段 KV 缓存失效，收益远小于代价；只对 spawn 生效。
+- **为什么不接 `spawn_teammate`**：Team 模式的 `spawn_teammate` 走 `dsh-tool-agent-team`，那条工具的 `Config` 是空对象、不接受模型参数，插件层没有注入点。
+- **半条路由不算路由**：只有 provider 或只有 model 时按「跟随 Lead」处理，避免派生出一个解析不了的 route。
+- **一处易错点**：`tool-subagent` 与 `tool-subagent-fork` 共用同一个包名 `@deepseek-ai/dsh-tool-subagent`，按名字查会误命中 fork 行；改成只按行 id 匹配，并校验包名，找不到时报 `no subagent row` 而不凭空造行。
+- **测试**：新增 `test/teammate-model.test.mjs` 6 项（空路由、半条路由、路由落到 spawn 且 fork 保持 undefined、重复派生以后者覆盖、无路由时原样发布、safe 模式仍生效、缺行时报错）与 `test/panel-ui.test.mjs` 2 项（行级 `teammateModel` 路径写入、清空写空串回到跟随）；`node --test` **619 项全过**；`node scripts/check.mjs` exit 0（1.15.0 / officialTopLevelRows 23 / personaWords 1924）。
+- **实测派生**：无路由时 `tool-subagent.config.agentOptions` 保持 `undefined`；配置后为 `{"provider":"basalt","model":"Qwen3-Max","reasoningEffort":"high"}`，同一行的 `provider: "spawn"` / `toolName: "subagent"` 原样保留，fork 行未被写入。
+
+- **What it adds**: teammates can run on a different model while the Lead keeps the session model.
+- **Why**: a dispatched subagent used to inherit the Lead's route, so using a small model for errands and a large one for judgement meant switching the whole conversation.
+- **How**: three new settings — `teammateProvider` / `teammateModel` / `teammateReasoningEffort` (empty follows the Lead). Deriving the preset merges the complete route into the official `tool-subagent` row's `agentOptions`; the host's `requestedAgentOptions` returns that configured default whenever the caller names no route, **without checking the session allowlist**, so no `allowedModels` bookkeeping is needed.
+- **Why the fork row is untouched**: `subagent_fork` inherits the parent context (`inheritsParentContext: true`); switching its model discards that KV cache for a benefit that does not pay for itself. Only spawn is routed.
+- **Why not `spawn_teammate`**: Team mode's `spawn_teammate` lives in `dsh-tool-agent-team`, whose `Config` is an empty object and takes no model arguments — there is no injection point at the plugin layer.
+- **Half a route is not a route**: a provider without a model (or the reverse) counts as "follow the Lead", so derivation never publishes a route that cannot resolve.
+- **One sharp edge**: `tool-subagent` and `tool-subagent-fork` share the package name `@deepseek-ai/dsh-tool-subagent`, so a name lookup claims the fork row; it matches by row id only, checks the package name, and reports `no subagent row` instead of fabricating one.
+- **Tests**: `test/teammate-model.test.mjs` (6) and two more in `test/panel-ui.test.mjs` (row-level path, clearing back to follow); `node --test` **619 passing**; `node scripts/check.mjs` exit 0.
+- **Measured derivation**: with no route `tool-subagent.config.agentOptions` stays `undefined`; configured it becomes `{"provider":"basalt","model":"Qwen3-Max","reasoningEffort":"high"}`, while the row's `provider: "spawn"` and `toolName: "subagent"` survive and the fork row is never written.
+
 ## 1.14.1 — 2026-12-05
 
 修**崩溃的最后一环**：1.14.0 只让账本不再增长，已经写进老会话日志的那 987 MB 还在，打开那个会话仍要把它们全解压、全解析进内存。

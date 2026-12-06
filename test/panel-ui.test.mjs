@@ -641,6 +641,43 @@ test('other modes have no Deep PTC side panel or capsule', async () => {
   });
 });
 
+test('the teammate model is a row-level field that saves on the row, not under lead', async () => {
+  const f = fixture({ snapshot: windows({ teammateProvider: 'basalt', teammateModel: 'Qwen3-Max' }) });
+  const page = f.slots.get('settings.section#deep-ptc');
+  let view;
+  await act(async () => { view = Renderer.create(React.createElement(page.render, {})); });
+  try {
+    assert.equal(view.root.findAllByType('form').length, 1, 'the teammate fields are not a second form');
+    const provider = view.root.findAllByProps({ 'aria-label': 'leadTeamProvider' });
+    assert.equal(provider.length, 1, 'the provider is editable here');
+    assert.equal(provider[0].parent.type, 'div');
+    assert.equal(provider[0].props.value, 'basalt', 'the saved route is shown');
+    const model = view.root.findAllByProps({ 'aria-label': 'leadTeamModelName' });
+    assert.equal(model.length, 1, 'the model is editable here');
+    assert.equal(model[0].props.placeholder, 'leadTeamFollow', 'an empty box advertises following the Lead');
+    await act(async () => model[0].props.onChange({ target: { value: 'Qwen3-Air' } }));
+    const save = view.root.findAllByType('button').filter(node => node.props.onClick && node.props.children === 'save');
+    assert.equal(save.length > 0, true, 'a dirty field offers a save button');
+    await act(async () => save.at(-1).props.onClick());
+    // Row-level: teammateModel is a sibling of lead, not lead.teammateModel.
+    assert.deepEqual(plain(f.writes.at(-1)), { ops: [{ op: 'set', path: ['teammateModel'], value: 'Qwen3-Air' }], revision: 7 });
+  } finally { await act(async () => view.unmount()); }
+});
+
+test('clearing the teammate model writes an empty string, which returns to the Lead', async () => {
+  const f = fixture({ snapshot: windows({ teammateProvider: 'basalt', teammateModel: 'Qwen3-Max' }) });
+  const page = f.slots.get('settings.section#deep-ptc');
+  let view;
+  await act(async () => { view = Renderer.create(React.createElement(page.render, {})); });
+  try {
+    const provider = view.root.findAllByProps({ 'aria-label': 'leadTeamProvider' })[0];
+    await act(async () => provider.props.onChange({ target: { value: '  ' } }));
+    const save = view.root.findAllByType('button').filter(node => node.props.onClick && node.props.children === 'save');
+    await act(async () => save.at(-1).props.onClick());
+    assert.deepEqual(plain(f.writes.at(-1)), { ops: [{ op: 'set', path: ['teammateProvider'], value: '' }], revision: 7 });
+  } finally { await act(async () => view.unmount()); }
+});
+
 test('the settings page carries the lead controls next to the environment form', async () => {
   const f = fixture({ snapshot: windows() });
   const page = f.slots.get('settings.section#deep-ptc');

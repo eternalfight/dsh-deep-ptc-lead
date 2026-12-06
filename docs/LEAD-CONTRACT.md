@@ -148,3 +148,12 @@ installLeadCompaction() → undefined               // RESERVED no-op：compacti
 - **装配签名与深度睡眠层同形**：`install(ctx, records_ = sessionRecords, { config, isLead })`，记录追加器作为第二参数注入（默认取 `../cards-context.mjs` 的 `sessionRecords`，内部走 importHost）。**禁止在模块顶层直接 importHost 宿主模块**：离开宿主模块树就会抛 `ERR_MODULE_NOT_FOUND`，测试也无法在没有宿主的机器上跑。
 - 挂载：`lib/lead/mount.mjs` 的 optional 层循环里 `['./night.mjs', 'installLeadNight']`（该循环不 await，所以 `installLeadNight` 内部必须 try/catch 并 warn，否则是 unhandled rejection）。
 - 锚点联动：`installLeadAnchor` 拿到 `config.readNight`（mount 里绑定到 `night.nightRuntime.read`），夜班 running 时把 `nightLine` 渲染进账本。夜班层没装上时读到的就是 `blankNight()`，锚点照常工作、只是没有夜班行。
+
+## 10. 队友模型（teammate route，lib/model.mjs）
+- **目标**：Lead 保持会话自己的模型，派出去的队友跑另一条路由；留空则跟随 Lead。
+- **设置位置**：设置行（`dsh-deep-ptc-lead`）顶层三项，**不在 `lead` 之下**——它与 Lead 强度无关，只是派生预设时的输入：`teammateProvider` / `teammateModel` / `teammateReasoningEffort`，都是 `z.string().default('')`。`lib/index.mjs` 的 `settingsOf()` 原样带出。面板写入路径是 `['teammateProvider']` 这类**行级**路径（`test/panel-ui.test.mjs` 有断言），不是 `['lead', ...]`。
+- **派生**：`teammateRoute(options)` 只接受**成对**的路由——provider 或 model 任一为空（trim 后）就返回 `undefined`，避免发布一条解析不了的 route。`applyTeammateRoute(plugins, options)` 把完整路由合并进官方 `tool-subagent` 行的 `agentOptions`（保留该行原有字段），返回可读报告（`provider/model`，带 effort 时附 `(effort)`）；找不到行时返回 `'no subagent row'` 并且**不造行**。`deriveDeepPtc` 在 persona 处理之后、safe 模式早退之前调用它，因此 safe 模式也带路由。报告字段 `report.teammateRoute`。
+- **易错点**：`tool-subagent` 与 `tool-subagent-fork` **共用同一个包名** `@deepseek-ai/dsh-tool-subagent`，而 `findRow` 的 names 匹配会命中先遍历到的那一个（实测命中 fork 行）。所以这里**只按行 id 匹配再校验 name**。
+- **为什么不需要 allowlist**：宿主 `requestedAgentOptions`（`@deepseek-ai/dsh-tool-subagent`）在调用方 `hasDelegationModelRequest(request)` 为假时直接返回 configured `agentOptions`，**不经过 `assertAllowedModelSelection`**；只有当调用本身指名 route 时才校验 `subagent/model-selection-policy`。所以插件层配置默认值不会被会话白名单挡下，用户也不必去开宿主那个 `subagentModelSelection` 设置。
+- **刻意不覆盖的两处**：①`subagent_fork` —— `inheritsParentContext: true`，换模型会让父会话那段 KV 缓存作废；②`spawn_teammate`（Team 模式）—— 所属 `dsh-tool-agent-team` 的 `Config` 是空对象，没有任何模型参数入口，插件层无注入点。
+- **测试**：`test/teammate-model.test.mjs` 6 项（成对校验、落点只在 spawn、重复派生以后者覆盖、无路由原样发布、safe 模式仍生效、缺行报错）+ `test/panel-ui.test.mjs` 2 项（行级写入路径、清空写空串回到跟随）。
