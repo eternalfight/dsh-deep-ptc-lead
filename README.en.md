@@ -1,6 +1,6 @@
 # Deep PTC mode
 
-[中文](README.md) · MIT · **1.16.0**
+[中文](README.md) · MIT · **1.16.1**
 
 [Changelog](CHANGELOG.md) · [Test report](TEST_REPORT.md) · [Plugin workflows and verification](COMPATIBILITY.md)
 
@@ -8,6 +8,9 @@ Deep PTC is a DeepSeek Harness agent mode with progress reports, clarifying ques
 
 The panel sits beside the conversation and shows the environment, Deep sleep mode, Deep creative mode with the virtual DSH, subagents, jobs, output files, SSH connections and tool state. The panel width can be dragged. The capsule expands or collapses it; it sits below the composer by default and can move into the toolbar or be hidden. Deep PTC also has its own settings page. Visual effects are lightweight and start off when an appearance plugin is installed.
 
+## Changes in 1.16.1
+
+- **Waking an idle teammate now takes a slot.** The cap used to count only teammates running a turn, and a teammate leaves the host's live tree the moment it settles - so waking it was a free extra worker. One real session did that 53 times with zero denials and ran four children at once under a cap of two. Names the ledger has seen now count as membership: waking one that is not running costs a slot (an unknown name is still let through, and steering a running teammate stays free). `workflow` counts as a tool that starts people too: a script can call `agent()` repeatedly under one parent, so entering a run is denied at the cap.
 ## Changes in 1.16.0
 
 - **The teammate model is a dropdown now.** 1.15.0 shipped two free-text boxes for the provider and model id, and one wrong letter started the teammate on a route that does not exist. It now works like the model picker above the composer: pick a model, then a reasoning effort.
@@ -565,7 +568,7 @@ Requires Node `>=24` and DSH `>=0.2.2-rc.1`. The installer rejects the current p
 plugin_manager({ action: "install_bundle", target: "github:eternalfight/dsh-deep-ptc-lead" })
 // Or from a local checkout or archive:
 plugin_manager({ action: "install_bundle", target: "C:\\path\\to\\dsh-deep-ptc-lead" })
-// Or target: "C:\\path\\to\\dsh-deep-ptc-lead-1.16.0.tgz"
+// Or target: "C:\\path\\to\\dsh-deep-ptc-lead-1.16.1.tgz"
 ```
 
 The repository locator installs what was actually pushed to `https://github.com/eternalfight/dsh-deep-ptc-lead`, tag `v1.15.1`; a local upgrade does not publish to GitHub or npm.

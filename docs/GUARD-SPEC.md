@@ -66,6 +66,22 @@ owner 是自己的 in_progress 任务 → 直接放行（仍计直写）。
 ## 7. 测试判定表（test/lead-guard.test.mjs）
 行=场景（连击前/后/被拒重试/overrides 满/scopes 冲突/advise 模式同名场景/off 模式/update_goal 三态/next-action 优先级 1-4 各一/路径大小写与盘符归一），列=期望（allow|deny|⚠标记|计数变化）。假 ledger+假 teamsOf 驱动，风格照 test/reachability.test.mjs。
 
+### 8.6 神职来源：活体树 + 账本名册（1.16.1）
+
+上限的「谁在队里」不能只问活体树。宿主在子代理 settle 之后就把那条记录从 `resident` Map 与 `agents.list()` 里删掉，所以闲置队友在活体树里查不到名字，而叫醒它会把子代理重新拉起来开一轮 —— 那是一个新的并发 worker。
+
+`concurrencyGuard(config, membersOf, langOf, alertOf, knownNamesOf)` 的第 5 个参数就是账本记过的队友名（`lib/lead/mount.mjs` 从 `ledgerOf(agent).roster` 投影，来源是 `subagent` / `subagent_fork` 的参数、`send_message` 的目标、`team/member` 事件）：
+
+| 情况 | 判定 |
+| --- | --- |
+| 叫醒的目标在活体树里且 `running`/`provisioning` | 催办，不占名额 |
+| 叫醒的目标在活体树里但闲置 | 占名额 |
+| 活体树里没有，但账本名册里有 | 占名额（1.16.1 修复） |
+| 两边都没有 | 放行（写错名字不该被拦，发消息本身会失败） |
+
+`workflow` 也算「会开人」的工具：`WorkflowStartRequest.parent` 是必填的，脚本内每次 `agent()` 都挂在这个父代理下，因此进入一次运行就是一次扇出 —— 手工验证在上限处返回拒绝文案。
+
+实测依据：`session-a89f9392`（cap 2）在 1.16.0 及更早版本上共 53 次 `send_message` 唤醒、`并发干活中的队友已达` 0 次、子 turn 扫描线峰值 4。
 ## 8. 队友并发上限（concurrencyGuard，maxConcurrentTeammates，0=不限）
 
 签名：`concurrencyGuard(config, membersOf = () => undefined, langOf = () => 'zh', alertOf = () => {}) => (exec) => denialReason | undefined`

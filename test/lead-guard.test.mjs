@@ -382,6 +382,59 @@ test('concurrency: steering a teammate that is already running is never a wake',
   assert.equal(guard(execFor('send_message', { agent: 'mate-0', message: 'hurry' })), undefined);
 });
 
+test('concurrency: a wake of a teammate the live tree dropped still takes a slot', () => {
+  // Observed bypass: the host disposes a continuable child when it settles, so an
+  // idle teammate leaves agents.list(). A send_message to it resumes the child and
+  // opens a new turn - a new concurrent worker - but with an empty live roster the
+  // guard could not resolve the name and read it as "not a teammate". One session
+  // did this 53 times and ran four children at once under a cap of two.
+  const known = () => ['apk-analyst', 'live-verifier', 'player-builder'];
+  const first = concurrencyGuard(CAP2, () => [], () => 'zh', () => {}, known);
+  assert.equal(first(execFor('send_message', { agent: 'apk-analyst', message: 'go' })), undefined,
+    'first wake takes the first slot');
+  // The woken child is now running, which the next call sees.
+  let roster = [{ name: 'apk-analyst', status: 'running' }];
+  const second = concurrencyGuard(CAP2, () => roster, () => 'zh', () => {}, known);
+  assert.equal(second(execFor('send_message', { agent: 'live-verifier', message: 'go' })), undefined,
+    'second wake takes the second slot');
+  roster = [{ name: 'apk-analyst', status: 'running' }, { name: 'live-verifier', status: 'running' }];
+  const third = concurrencyGuard(CAP2, () => roster, () => 'zh', () => {}, known);
+  const denial = third(execFor('send_message', { agent: 'player-builder', message: 'go' }));
+  assert.match(denial ?? '', /Deep PTC Lead/, 'third wake is denied at the cap');
+  assert.match(denial ?? '', /player-builder/);
+});
+
+test('concurrency: a burst of wakes cannot walk past the cap either', () => {
+  // Same step, empty live roster, three wakes issued back to back.
+  const known = () => ['a', 'b', 'c'];
+  const guard = concurrencyGuard(CAP2, () => [], () => 'zh', () => {}, known);
+  assert.equal(guard(execFor('send_message', { agent: 'a', message: 'go' })), undefined);
+  assert.equal(guard(execFor('send_message', { agent: 'b', message: 'go' })), undefined);
+  assert.match(guard(execFor('send_message', { agent: 'c', message: 'go' })) ?? '', /Deep PTC Lead/,
+    'the third wake in one step is booked out');
+});
+
+test('concurrency: entering a workflow run is gated like a spawn', () => {
+  // A workflow script calls agent() repeatedly with the caller as parent, so the
+  // tool fans out even though it names no teammate. At the cap it must not start.
+  const roster = () => [{ name: 'a', status: 'running' }, { name: 'b', status: 'running' }];
+  const guard = concurrencyGuard(CAP2, roster, () => 'zh', () => {});
+  assert.match(guard(execFor('workflow', { script: 'return 1', meta: { name: 'x', description: 'y' } })) ?? '',
+    /Deep PTC Lead/);
+  // Below the cap the same call is allowed.
+  const room = concurrencyGuard(CAP2, () => [{ name: 'a', status: 'running' }], () => 'zh', () => {});
+  assert.equal(room(execFor('workflow', { script: 'return 1', meta: { name: 'x', description: 'y' } })), undefined);
+});
+
+test('concurrency: a name nobody ever saw is still not a teammate', () => {
+  const guard = concurrencyGuard(CAP2, () => [], () => 'zh', () => {}, () => ['apk-analyst']);
+  assert.equal(guard(execFor('send_message', { agent: 'stranger', message: 'hi' })), undefined,
+    'an unknown name behaves exactly as before: allow, the send itself fails');
+});
+
+
+
+
 test('concurrency: a send to someone outside the team is not a wake', () => {
   const guard = concurrencyGuard(CAP2, busyMembers('running', 'running'));
   assert.equal(guard(execFor('send_message', { agent: 'somebody-else', message: 'hi' })), undefined);

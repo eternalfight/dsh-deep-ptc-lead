@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.16.1 — 2026-12-08
+
+### 修复：叫醒一只闲置的队友原来是免费的 / Waking an idle teammate used to be free
+
+- 上限只数「此刻在跑 turn」的队友，而宿主的活体树在子代理 settle 之后就把这条记录删掉了：叫醒一个闲置队友找不回名字，守卫判成「这不是我们队的人」直接放行。实测一个会话这样叫醒 53 次、零拒绝，cap 设 2 却让 4 个队友同时跑。
+- 修法：账本 roster 里记过的名字也算「我们队的人」。叫醒一个没在跑的、名字见过的队友，同样占一个名额；从没见过的名字照旧放行（写错名字不该被拦，发消息本身会失败）。催办一个正在跑的队友仍然不占名额。
+- `workflow` 也算 「会开人」的工具：一个脚本可以对同一个父代理反复调用 `agent()`，所以在上限处进入一个 workflow 运行同样被拒（之前它根本不在被检查的名单里）。
+- 教训：活体树只回答「谁在跑」，不回答「谁在队里」。上限要按后者算，否则漏掉的人就是绕过口。
+
+### Fixed: waking an idle teammate used to be free
+
+- The cap only counted teammates running a turn, and the host drops a child from its live tree as soon as it settles, so a wake aimed at an idle teammate could not be resolved and the guard read it as "not one of ours". One real session woke teammates 53 times with zero denials and ran four children at once under a cap of two.
+- The ledger's roster now counts as team membership: waking a teammate it has seen, that is not currently running, takes a slot like a spawn. A name nobody ever saw is still allowed through (a typo should not be blocked; the send itself fails). Steering a teammate that is already running stays free.
+- `workflow` counts as a tool that starts people too: one script can call `agent()` repeatedly under the same parent, so entering a run is now denied at the cap (it was simply not on the checked list before).
+- Lesson: the live tree answers "who is running", not "who is on the team". A cap counted on the former leaves everyone else as a way around it.
 ## 1.16.0 — 2026-12-06
 
 **队友模型换成宿主同款两级下拉框**：先选模型，再选思考强度。

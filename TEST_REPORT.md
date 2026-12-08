@@ -1,5 +1,24 @@
 # Deep PTC 测试报告 / Test report
 
+## 1.16.1 · 2026-12-08
+
+**做了什么**: 叫醒一只「在队里但没在跑 turn」的队友，现在也占一个并发名额（账本名册作为队籍来源）。
+
+**Why**: 宿主在子代理 settle 后把它移出活体树，`concurrencyGuard` 原先把「名字解析不到」当成「不是队友」直接放行 —— 一个真实会话因此叫醒 53 次、零拒绝，cap 2 下跑出 4 个并发子代理。
+
+- `node --test`: **630 / 630**（新增 4 项：闲置队友被叫醒占名额、同一步连发唤醒同样被卡、workflow 扇出在限额处被拒、从没见过的名字仍放行）
+- `node scripts/check.mjs`: exit 0（version 1.16.1 / verifiedUpstream 0.2.2-rc.1 / officialTopLevelRows 23 / personaWords 1924 / environmentsChecked 10 / peerPackages 2）
+- `node scripts/build-client.mjs --check`: 通过（未改客户端）
+
+**未在本机验证**: `scripts/check-parity.mjs` 与 `scripts/check-lead.mjs` 需要 Linux/macOS 的 `PTC_RUNTIME_MODULES` 宿主。
+
+**What**: Waking a teammate that is on the team but not running a turn now takes a concurrency slot (the ledger roster is the membership source).
+
+**Why**: The host removes a child from the live tree once it settles, and the guard used to read "name did not resolve" as "not one of ours" and let it through - one real session woke teammates 53 times with zero denials and ran four children under a cap of two.
+
+- `node --test`: **630 / 630** (4 new: an idle teammate woken takes a slot, a burst of wakes still stops at the cap, a workflow run is denied at the cap, a never-seen name is still allowed)
+- `node scripts/check.mjs`: exit 0 (version 1.16.1 / verifiedUpstream 0.2.2-rc.1 / officialTopLevelRows 23 / personaWords 1924 / environmentsChecked 10 / peerPackages 2)
+- `node scripts/build-client.mjs --check`: passes (client untouched)
 ## 1.16.0 · 2026-12-06
 
 - Windows、Node 24：**626 项测试全部通过**（1.15.1 的 623 项 + 队友模型下拉框 3 项），`npm run check` 通过（version 1.16.0、verifiedUpstream 0.2.2-rc.1、officialTopLevelRows 23、personaWords 1924、environmentsChecked 10、peerPackages 2），`node scripts/build-client.mjs --check` 通过。
