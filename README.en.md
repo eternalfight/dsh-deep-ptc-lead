@@ -1,12 +1,20 @@
 # Deep PTC mode
 
-[中文](README.md) · MIT · **1.16.2**
+[中文](README.md) · MIT · **1.16.3**
 
 [Changelog](CHANGELOG.md) · [Test report](TEST_REPORT.md) · [Plugin workflows and verification](COMPATIBILITY.md)
 
 Deep PTC is a DeepSeek Harness agent mode with progress reports, clarifying questions, task-size planning, and interruptible background work. It builds on the installed official PTC preset with selectable shells, on-demand tools and skills, and a two-layer preset identity adapter for third-party plugins. Cards face both you and the model: you see a clear card, the model reads precise context with ids, sources and states; the task brief files the goals, constraints and acceptance criteria in your messages and, once you confirm, can take the raw messages out of the model's context. Interactive cards are uncapped, project cards and the task brief hold far more records, and acceptance is verified as the work proceeds, with every task you add mid-way bringing its own checks. Every skill this plugin and DSH can load is listed in settings with its own model-visibility switch. Alert sounds are adjustable and can use your own clipped audio. When you want to step away, turn on **deep sleep** in the side panel: the model asks every open question in one batch, and after you confirm the settings it works on its own until the objective is complete without interrupting you again.
 
 The panel sits beside the conversation and shows the environment, Deep sleep mode, Deep creative mode with the virtual DSH, subagents, jobs, output files, SSH connections and tool state. The panel width can be dragged. The capsule expands or collapses it; it sits below the composer by default and can move into the toolbar or be hidden. Deep PTC also has its own settings page. Visual effects are lightweight and start off when an appearance plugin is installed.
+
+## Changes in 1.16.3
+
+- **A reply cut by the output limit now carries on by itself.** Hitting `max-tokens` used to stop mid-sentence with a hint line and leave you to type "continue" - one real session ended five turns in a row that way. The plugin now watches `turn/end` and, when the reason is `max-tokens`, sends one continuation through the host's own `agent.followup()` - the same channel a typed "continue" takes.
+- **Counted, and capped.** At most 8 by default (`maxAutoContinues`; 0 turns it off), and the message says to continue where it stopped without repeating or restarting. A failed delivery (agent already disposed, message rejected) returns the attempt instead of spending it, and the whole handler is wrapped so it can never disturb the session.
+- **Only for Deep PTC sessions**; other modes are untouched. Settings gains a switch and a one-line explanation under Lead mode.
+- **One timing bug fixed along the way**: the optional layers (watchdog, radar, compaction, night shift, auto-continue) were mounted without await, so a projection registered by an async installer landed on an arbitrary microtask and "how many registered?" right after `await apply()` was not deterministic; an exception inside an async installer also escaped the try/catch. They are now awaited one at a time.
+- **Tests**: new `test/lead-continuation.test.mjs` (10 cases); `node --test` **647 pass**, `node scripts/check.mjs` and the `--upstream` fixture both exit 0.
 
 ## Changes in 1.16.2
 

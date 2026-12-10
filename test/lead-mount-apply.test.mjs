@@ -76,9 +76,14 @@ test('apply() mounts the whole lead layer on a plain host context', async () => 
 
   await apply(fake.ctx, config);
 
-  // The projection is the layer's spine: no registration, no ledger, no anchors.
-  assert.equal(fake.registrations.length, 1, 'the lead ledger projection must be registered once');
-  assert.equal(fake.registrations[0].key, 'deepPtcLeadState');
+  // Two projections: the ledger (the layer's spine) and the night shift. Asserted by
+  // key rather than by count, so adding an optional layer that owns its own
+  // projection does not read as a regression.
+  const keys = fake.registrations.map(definition => definition.key);
+  assert.equal(keys.filter(key => key === 'deepPtcLeadState').length, 1,
+    'the lead ledger projection must be registered exactly once');
+  assert.deepEqual(keys, ['deepPtcLeadState', 'deepPtcNight'],
+    'every layer registers its own projection exactly once, in mount order');
 
   // Two guards: false-completion (always) + delegation + concurrency (leadMode on).
   assert.equal(fake.guards.length, 3, 'false-completion, delegation and concurrency guards must all mount');
@@ -109,9 +114,16 @@ test('leadMode off keeps the ledger and false-completion guard, drops the rest',
     idleWake: true,
   });
 
-  assert.equal(fake.registrations.length, 1);
+  assert.equal(fake.registrations.filter(definition => definition.key === 'deepPtcLeadState').length, 1);
   assert.equal(fake.guards.length, 1, 'only the false-completion guard survives leadMode off');
-  assert.equal(fake.listeners.has('agent/pre-step'), false, 'no anchor when the lead layer is off');
+  // The identity anchor, the radar and the night budget check all ride agent/pre-step,
+  // and they are owned by three different switches: leadMode owns the first two, the
+  // night shift is separately owned (like the false-completion guard) and stays on.
+  // Counting the listeners is therefore exact here: one left means only the night
+  // check survived. (This used to read `has(...) === false`, which passed only because
+  // the night layer registered a microtask late - not because nothing was listening.)
+  assert.equal(fake.listeners.get('agent/pre-step')?.length ?? 0, 1,
+    'leadMode off drops the anchor and the radar; the night budget check is its own layer');
   assert.equal(fake.listeners.has('system-prompt/assemble'), false, 'no persona swap when the lead layer is off');
 });
 

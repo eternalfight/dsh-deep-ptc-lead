@@ -1,5 +1,48 @@
 # Changelog
 
+## 1.16.3 — 2026-12-10
+
+### 新增：回答被输出上限截断时自动接着写 / Auto-continue an answer cut by the output limit
+
+- 之前回答撞到 `max-tokens` 就停在半句话，界面上只显示一行提示「已达到输出 token 上限」，要人自己发「继续」。实测一个会话 turn 1 到 turn 5 **每一轮都以 `reason.kind = "max-tokens"` 收尾**，全靠手敲「继续」推进。
+- 新增 `lib/lead/continuation.mjs`：监听 `session/event`，只认 `turn/end` + `reason.kind === 'max-tokens'`，然后用宿主自己的续写原语 `agent.followup(message)` 把一条消息投进下一轮并唤醒——和用户手打「继续」走的是同一条通道（`inject` 不唤醒，不能用）。
+- 续写消息带 `source.kind = 'deep-ptc-continue'`，正文说明「从中断处接着写，不要重复已经写过的内容，不要重新开头」，并报出这是第几次自动续写。中英文随 `ptcRuntime.language`。
+- 只对本插件的 `deep-ptc` 会话生效，别的模式的会话一律不动。
+- 上限 `maxAutoContinues` 默认 **8**，`0` 关闭：模型要是真的写不完，不能无限烧 token。一次失败（agent 已 dispose、source 被拒）会**回滚计数**，不会白白吃掉一次续写机会；事件总线内全部 try/catch，绝不影响会话。
+- 设置页「Lead 模式」里多一个「截断自动续写」开/关，附一行说明；关掉等于回到每次自己发「继续」。
+
+### 修复：可选层不 await，导致「挂上了」和「没挂上」分不清 / Optional layers were mounted fire-and-forget
+
+- `lib/lead/mount.mjs` 里可选层（watchdog / radar / compaction / night / continuation）的安装是 `mod[install](ctx, ledger, config)`，**没有 await**。`night.mjs` 的 `install` 是 async 且自己注册一个投影，于是第二个投影注册落在任意微任务上：一次 apply 之后立刻断言「注册了几个投影」，结果取决于时序，`leadMode: off` 下「没有 pre-step 监听器」这条断言更是只因为夜班还没注册完才碰巧成立。
+- 更严重的是：async installer 内部抛出的异常**逃出了这个 try/catch**，只留下一个未处理的 rejection。
+- 现在改为 `await mod[install](...)`，每层按顺序装完再装下一层；测试也改成按层数（`off` 下应剩 1 个 `agent/pre-step` —— 夜班预算检查是独立开关，和假完成守卫一样不归 `leadMode` 管），而不是断言「一个都没有」。
+
+### 测试 / Tests
+
+- 新增 `test/lead-continuation.test.mjs` **10 项**：纯规则四类 false、一次截断恰好一条 followup（断言 role / source.kind / 冻结 / 第 N/M 次）、正常结束不动、非 deep-ptc 会话不动、cap 到点就停、失败不消耗预算、`0` 关闭、中英文案无混排、marker 稳定、先 dispose 再装不重复发。
+- `test/lead-mount-apply.test.mjs` 改为按 key 断言投影、按层断言监听器。
+- `node --test` **647 项全过**；`node scripts/check.mjs` exit 0；`node scripts/check.mjs --upstream test/fixtures/ptc-0.2.2-rc.1.patch.yml` exit 0；`node scripts/build-client.mjs --check` 通过。
+
+### Added: auto-continue when the reply is cut by the output limit
+
+- A reply that hit `max-tokens` used to stop mid-sentence with only a hint line, and you had to type "continue". One real session ended **turn 1 through turn 5 all with `reason.kind = "max-tokens"`** and only advanced because someone kept typing.
+- New `lib/lead/continuation.mjs`: listens to `session/event`, fires only on `turn/end` with `reason.kind === 'max-tokens'`, and resumes with the host's own primitive `agent.followup(message)` — the same channel a typed "continue" takes (`inject` does not wake the agent, so it cannot be used).
+- The message carries `source.kind = 'deep-ptc-continue'` and says to continue exactly where it stopped without repeating, restarting or restating, and reports which automatic attempt this is. Language follows `ptcRuntime.language`.
+- Scoped to this plugin's `deep-ptc` sessions; other modes are untouched.
+- `maxAutoContinues` defaults to **8**, `0` disables it: a model that genuinely cannot finish must not burn tokens forever. A failed delivery (agent disposed, source rejected) **rolls the count back** instead of spending an attempt, and the whole handler is try/catch so it can never break the event bus.
+- The settings page gains an on/off "Auto-continue a cut answer" with a one-line explanation; off means you type "continue" yourself.
+
+### Fixed: optional layers were mounted without await
+
+- `lib/lead/mount.mjs` installed the optional layers (watchdog / radar / compaction / night / continuation) fire-and-forget. `night.mjs`'s `install` is async and registers a projection of its own, so the second registration landed on an arbitrary microtask: asserting "how many projections were registered" right after an apply depended on timing, and the `leadMode: off` assertion "no pre-step listener" only passed because the night layer had not finished registering.
+- Worse, an exception thrown inside an async installer **escaped that try/catch** and left an unhandled rejection.
+- Now `await mod[install](...)`, one layer at a time; the test counts per layer instead (under `off` exactly one `agent/pre-step` remains — the night budget check is its own switch, like the false-completion guard, and is not governed by `leadMode`).
+
+### Tests
+
+- New `test/lead-continuation.test.mjs` (**10 cases**), `test/lead-mount-apply.test.mjs` now asserts projections by key and listeners per layer.
+- `node --test` **647 pass**; `node scripts/check.mjs` exit 0; `node scripts/check.mjs --upstream test/fixtures/ptc-0.2.2-rc.1.patch.yml` exit 0; `node scripts/build-client.mjs --check` passes.
+
 ## 1.16.2 — 2026-12-10
 
 ### 修复：并发上限仍然能绕过 —— 名册里每个人都是「不知道」 / The cap was still bypassable: every teammate read as "unknown"

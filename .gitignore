@@ -8,3 +8,4 @@ Thumbs.db
 # Local audit handoffs must never be published
 HANDOFF.md
 .handoff/
+tmp-*
