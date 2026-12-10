@@ -82,6 +82,31 @@ owner 是自己的 in_progress 任务 → 直接放行（仍计直写）。
 `workflow` 也算「会开人」的工具：`WorkflowStartRequest.parent` 是必填的，脚本内每次 `agent()` 都挂在这个父代理下，因此进入一次运行就是一次扇出 —— 手工验证在上限处返回拒绝文案。
 
 实测依据：`session-a89f9392`（cap 2）在 1.16.0 及更早版本上共 53 次 `send_message` 唤醒、`并发干活中的队友已达` 0 次、子 turn 扫描线峰值 4。
+
+### 8.7 状态来源：常驻 presence 记忆（1.16.2）
+
+8.6 解决了「谁在队里」，但没解决「谁在跑」。上限真正数的是 `running`/`provisioning`，而这两个状态**只存在于活体树里**——树一空就没有任何来源能给出状态。账本名册记得名字，它给的状态永远是 `unknown`（`upsertRoster` 在没有状态时写 `unknown`，`subagent`/`subagent_fork` 分支有意传 `null`），`countBusy` 又不认 `unknown`，于是读数恒为 0。
+
+这就是 1.16.1 之后上限仍然能被绕过的原因：宿主在子代理 settle 的瞬间 dispose，而 spawn 批量发出恰好就在「上一批刚 settle、下一批刚发出」的那个空窗里。
+
+`lib/lead/presence.mjs` 是修法：按编辑树根归组的一张小表，由宿主生命周期事件驱动。
+
+| 事件 | 记什么 | 为什么 |
+| --- | --- | --- |
+| `agent/created` | 该队友 `running` | 新队友已经占名额 |
+| `agent/status` | 宿主报告的 status | 唯一的状态真相 |
+| `agent/disposed` | **`inactive`，不删行** | 会话被卸载 ≠ 活干完了；删掉就等于「没人知道」 |
+
+老化：`PRESENCE_STALE_MS = 6h`，超龄行丢弃，免得一张永不收缩的表把很久以前的队友永久算成占用。
+
+`liveRoster` 的合并顺序（同名后写覆盖先写）：
+
+1. presence（活得过 dispose）
+2. **实时树（权威，覆盖 presence）**——被 `send_message` 叫醒的队友必须立刻计回忙碌，一条过期的 `inactive` 不能把它藏起来
+3. 账本，只在 `provisioning`/`failed` 时并入；若 1+2 都为空（`rows.size === 0`）则整份采用（那时它是唯一证人）
+
+实测依据：`session-6b6c824c` 的锚里 8 个队友一律 `unknown（静默 65m）`；同批会话并发告警正常发出（`b922be23` 105 次、`1058c651` 5 次、`a89f9392` 4 次），证明守卫已挂载、problem 只在它拿到的数字。另一个会话在 running ≥ cap 时 spawn 了 27 次、零拒绝。
+
 ## 8. 队友并发上限（concurrencyGuard，maxConcurrentTeammates，0=不限）
 
 签名：`concurrencyGuard(config, membersOf = () => undefined, langOf = () => 'zh', alertOf = () => {}) => (exec) => denialReason | undefined`

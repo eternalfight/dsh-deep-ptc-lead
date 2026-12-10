@@ -1,12 +1,19 @@
 # Deep PTC mode
 
-[中文](README.md) · MIT · **1.16.1**
+[中文](README.md) · MIT · **1.16.2**
 
 [Changelog](CHANGELOG.md) · [Test report](TEST_REPORT.md) · [Plugin workflows and verification](COMPATIBILITY.md)
 
 Deep PTC is a DeepSeek Harness agent mode with progress reports, clarifying questions, task-size planning, and interruptible background work. It builds on the installed official PTC preset with selectable shells, on-demand tools and skills, and a two-layer preset identity adapter for third-party plugins. Cards face both you and the model: you see a clear card, the model reads precise context with ids, sources and states; the task brief files the goals, constraints and acceptance criteria in your messages and, once you confirm, can take the raw messages out of the model's context. Interactive cards are uncapped, project cards and the task brief hold far more records, and acceptance is verified as the work proceeds, with every task you add mid-way bringing its own checks. Every skill this plugin and DSH can load is listed in settings with its own model-visibility switch. Alert sounds are adjustable and can use your own clipped audio. When you want to step away, turn on **deep sleep** in the side panel: the model asks every open question in one batch, and after you confirm the settings it works on its own until the objective is complete without interrupting you again.
 
 The panel sits beside the conversation and shows the environment, Deep sleep mode, Deep creative mode with the virtual DSH, subagents, jobs, output files, SSH connections and tool state. The panel width can be dragged. The capsule expands or collapses it; it sits below the composer by default and can move into the toolbar or be hidden. Deep PTC also has its own settings page. Visual effects are lightweight and start off when an appearance plugin is installed.
+
+## Changes in 1.16.2
+
+- **The concurrency cap can finally stop people.** It used to count who is running a turn right now, but the host drops a teammate from its live tree the moment it settles - so between turns the tree is empty, and that empty window is exactly when spawn bursts happen. With the tree empty the roster fell back to the ledger's memory of names, which carries no status: every row read `unknown`. Counting only "running" made the reading always 0, so `in flight + pending < cap` always passed. One real session spawned 27 times with enough teammates already running and zero denials.
+- **The fix: remember the host's last statement.** A new resident memory listens to `agent/created` / `agent/status` / `agent/disposed` and groups by tree root. The decisive part is `disposed`: an unloaded session is not a finished job, so it is recorded as idle rather than deleted - "not working" and "nobody knows" are now different things.
+- **Precedence: live tree > remembered presence > ledger.** The live tree stays authoritative (a woken teammate counts as busy again immediately, and a stale row cannot hide it); the ledger only merges `provisioning`/`failed` rows, so an `unknown` row cannot invent a busy teammate. Only when neither has anything is the ledger taken whole.
+- **Tests**: new `test/lead-presence.test.mjs` (7 cases); `node --test` **637 pass**, `node scripts/check.mjs` exit 0.
 
 ## Changes in 1.16.1
 
@@ -568,7 +575,7 @@ Requires Node `>=24` and DSH `>=0.2.2-rc.1`. The installer rejects the current p
 plugin_manager({ action: "install_bundle", target: "github:eternalfight/dsh-deep-ptc-lead" })
 // Or from a local checkout or archive:
 plugin_manager({ action: "install_bundle", target: "C:\\path\\to\\dsh-deep-ptc-lead" })
-// Or target: "C:\\path\\to\\dsh-deep-ptc-lead-1.16.1.tgz"
+// Or target: "C:\\path\\to\\dsh-deep-ptc-lead-1.16.2.tgz"
 ```
 
 The repository locator installs what was actually pushed to `https://github.com/eternalfight/dsh-deep-ptc-lead`, tag `v1.15.1`; a local upgrade does not publish to GitHub or npm.

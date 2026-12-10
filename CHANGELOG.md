@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.16.2 — 2026-12-10
+
+### 修复：并发上限仍然能绕过 —— 名册里每个人都是「不知道」 / The cap was still bypassable: every teammate read as "unknown"
+
+- 上限靠数「此刻在跑的人」。宿主在子代理 settle 之后立刻把它的记录从活体树里删掉，所以**两轮之间树是空的**，而大量 spawn 恰好就是在那个空窗里发出来的。树一空，名册就只剩账本里那份备份，而账本只记得名字、不记得状态——每一行都是 `unknown`。`countBusy` 只认 `running`/`provisioning`，于是读数恒为 0，`业务数 + 待办数 < 上限` 永远成立，上限从未真正生效过。
+- 实证：一个真实 lead 会话里 27 次 spawn 全部发生在「正在跑的队友已经够多」的时候，零拒绝；账本锚里 8 个队友一律显示 `unknown`。同批会话里并发**告警**倒是正常发出（`b922be23` 105 次、`1058c651` 5 次），所以不是守卫没挂，而是守卫拿到的数字永远是 0。
+- 修法：新增 `lib/lead/presence.mjs`，把「宿主最后一次说过的状态」记住——监听 `agent/created`、`agent/status`、`agent/disposed`，按编辑树根归组。这一步是决定性的：`disposed` 只说明会话被卸载，不等于活干完了，所以记成 `inactive` 而不是删掉。于是「没在干活」和「没人知道」第一次被区分开，上限终于有东西可数。
+- 名册优先级：实时树 > 常驻记忆 > 账本。实时树仍然是权威（被 `send_message` 叫醒的队友必须立刻计回忙碌，一条过期的 `inactive` 不能把它藏起来）；账本只在 `provisioning`/`failed` 时并入，免得一条 `unknown` 凭空造出一个忙碌队友。当实时树和记忆都没有任何信息时（宿主 API 整个不可用），账本仍然是唯一证人，整份采用。
+- 测试：新增 `test/lead-presence.test.mjs` 7 项（dispose 后仍可见且不占名额、空树下 4 个跑着的队友仍被数成 4、先跑后停只算 1、根不会算成自己的队友、实时树刷新使过期 inactive 不生效、`unknown` 行不得凭空造忙碌、无可观测时账本兜底）。`node --test` **637 项全过**；`node scripts/check.mjs` exit 0。
+
+### Fixed: the cap was still bypassable because every teammate read as "unknown"
+
+- The cap counted who is running right now. The host drops a child from its live tree the moment it settles, so between turns the tree is empty — and that empty window is exactly when spawn bursts happen. With the tree empty the roster fell back to the ledger's memory of names, which carries no status: every row read `unknown`. `countBusy` only counted `running`/`provisioning`, so the reading was always 0, the check `in flight + pending < cap` always passed, and the cap never took effect.
+- Evidence: in one real lead session, 27 spawns were issued while enough teammates were already running, with zero denials; the ledger anchor showed all eight teammates as `unknown`. Concurrency *alerts* did fire in sibling sessions (`b922be23` 105 times, `1058c651` 5 times), which rules out "the guard was not mounted" and points at the number it was given.
+- Fix: new `lib/lead/presence.mjs` remembers the host's last statement about each teammate (`agent/created`, `agent/status`, `agent/disposed`, grouped by tree root). The `disposed` case is the decisive one: a disposed session is not a finished job, so it is recorded as `inactive` rather than removed. "Not working" and "nobody knows" are now different things, and the cap finally has something to count.
+- Roster precedence: live tree > remembered presence > ledger. The live tree stays authoritative (a teammate woken by `send_message` must count as busy again immediately, and a stale `inactive` must not hide it); the ledger only merges rows that are `provisioning`/`failed`, so an `unknown` row cannot invent a busy teammate. When neither the tree nor presence has anything (the host APIs are gone entirely), the ledger is still the only witness and is taken whole.
+- Tests: new `test/lead-presence.test.mjs` (7 cases: visible-but-idle after dispose, four running children still counted under an empty tree, ran-then-stopped counts once, the root is never its own teammate, the live tree overrides a stale inactive, `unknown` rows cannot fabricate busy, ledger fallback when nothing is observable). `node --test` **637 pass**; `node scripts/check.mjs` exit 0.
+
 ## 1.16.1 — 2026-12-08
 
 ### 修复：叫醒一只闲置的队友原来是免费的 / Waking an idle teammate used to be free
